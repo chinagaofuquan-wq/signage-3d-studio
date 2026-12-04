@@ -119,6 +119,16 @@ function aiBridgePlugin(): Plugin {
 
   return {
     name: 'signage-ai-bridge',
+    closeBundle() {
+      // 生产构建完成后自动清除 dist 中可能被复制的私密运行时目录，避免误发到公网静态站点
+      const distDir = path.resolve(process.cwd(), 'dist')
+      for (const dirName of ['ai-bridge', 'saved-schemes']) {
+        const target = path.join(distDir, dirName)
+        if (fs.existsSync(target)) {
+          fs.rmSync(target, { recursive: true, force: true })
+        }
+      }
+    },
     configureServer(server) {
       // 1. 单图提交接口
       server.middlewares.use('/api/ai-bridge/submit', async (req, res, next) => {
