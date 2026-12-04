@@ -1,0 +1,542 @@
+import { defineConfig, type Plugin } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import fs from 'node:fs'
+import fsp from 'node:fs/promises'
+import path from 'node:path'
+
+interface BridgeShotPayload {
+  id: string
+  label: string
+  baseImageDataUrl: string
+  englishPrompt: string
+  chinesePrompt: string
+  negativePrompt: string
+  style: string
+  pose: {
+    azimuthDeg: number
+    elevationDeg: number
+    distance: number
+    heightOffset: number
+  }
+  config: Record<string, unknown>
+}
+
+function parseDataUrl(dataUrl: string): { ext: string; buffer: Buffer } {
+  const match = dataUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/)
+  if (!match) {
+    return { ext: 'png', buffer: Buffer.from(dataUrl, 'base64') }
+  }
+  const rawExt = match[1].toLowerCase()
+  const ext = rawExt === 'jpeg' ? 'jpg' : rawExt
+  return { ext, buffer: Buffer.from(match[2], 'base64') }
+}
+
+function aiBridgePlugin(): Plugin {
+  const bridgeDir = path.resolve(process.cwd(), 'public', 'ai-bridge')
+  const shotsDir = path.join(bridgeDir, 'shots')
+  const progressPath = path.join(bridgeDir, 'progress.json')
+  const schemesDir = path.resolve(process.cwd(), 'public', 'saved-schemes')
+  const draftFilePath = path.join(schemesDir, '_autosave_draft.json')
+
+  const ensureDirs = async () => {
+    await fsp.mkdir(shotsDir, { recursive: true })
+  }
+
+  const ensureSchemesDir = async () => {
+    await fsp.mkdir(schemesDir, { recursive: true })
+  }
+
+  const removeIfExists = async (filePath: string) => {
+    try {
+      await fsp.unlink(filePath)
+    } catch {
+      // ignore ENOENT
+    }
+  }
+
+  const clearShotResultFiles = async (shotIds?: string[]) => {
+    await ensureDirs()
+    const files = await fsp.readdir(shotsDir)
+    const targetSet = shotIds ? new Set(shotIds) : null
+    const tasks: Array<Promise<void>> = [
+      removeIfExists(path.join(bridgeDir, 'result.png')),
+      removeIfExists(path.join(bridgeDir, 'result.jpg')),
+      removeIfExists(path.join(bridgeDir, 'result.webp'))
+    ]
+    for (const file of files) {
+      const m = file.match(/^(.+)-result\.(png|jpg|jpeg|webp)$/i)
+      if (m && (!targetSet || targetSet.has(m[1]))) {
+        tasks.push(removeIfExists(path.join(shotsDir, file)))
+      }
+    }
+    await Promise.all(tasks)
+  }
+
+  const sanitizeConfigForJob = (cfg: Record<string, unknown>) => {
+    const copy: Record<string, unknown> = { ...cfg }
+    if (copy.image3d && typeof copy.image3d === 'object') {
+      const img3d = { ...(copy.image3d as Record<string, unknown>) }
+      delete img3d.imageDataUrl
+      copy.image3d = img3d
+    }
+    if (copy.photoScene && typeof copy.photoScene === 'object') {
+      const ps = { ...(copy.photoScene as Record<string, unknown>) }
+      if (typeof ps.photoDataUrl === 'string' && ps.photoDataUrl.startsWith('data:')) {
+        delete ps.photoDataUrl
+      }
+      copy.photoScene = ps
+    }
+    return copy
+  }
+
+  const readLatestSubmittedAt = (): number => {
+    let latest = 0
+    for (const name of ['batch-job.json', 'job.json']) {
+      const p = path.join(bridgeDir, name)
+      if (!fs.existsSync(p)) continue
+      try {
+        const parsed = JSON.parse(fs.readFileSync(p, 'utf-8')) as { submittedAt?: number }
+        if (typeof parsed.submittedAt === 'number' && parsed.submittedAt > latest) {
+          latest = parsed.submittedAt
+        }
+      } catch {
+        // ignore malformed json
+      }
+    }
+    return latest
+  }
+
+  // 使用 Buffer.concat 避免大 JSON 字符串反复拷贝拼接卡顿
+  const readJsonBody = (req: import('node:http').IncomingMessage): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const chunks: Buffer[] = []
+      req.on('data', (chunk: Buffer | string) => {
+        chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
+      })
+      req.on('end', () => resolve(Buffer.concat(chunks).toString('utf-8')))
+      req.on('error', reject)
+    })
+
+  return {
+    name: 'signage-ai-bridge',
+    configureServer(server) {
+      // 1. 单图提交接口
+      server.middlewares.use('/api/ai-bridge/submit', async (req, res, next) => {
+        if (req.method !== 'POST') return next()
+        try {
+          await ensureDirs()
+          const raw = await readJsonBody(req)
+          const body = JSON.parse(raw) as {
+            shotId?: string
+            label?: string
+            preferredModel?: string
+            imageSize?: string
+            baseImageDataUrl: string
+            englishPrompt: string
+            chinesePrompt: string
+            negativePrompt: string
+            style: string
+            config: Record<string, unknown>
+          }
+
+          const { ext, buffer } = parseDataUrl(body.baseImageDataUrl)
+          const sourcePath = path.join(bridgeDir, `source-3d.${ext}`)
+          const safeId = body.shotId ? body.shotId.replace(/[^a-zA-Z0-9_-]/g, '') : undefined
+
+          // 新任务提交时立即清理旧成图，防止上次渲染结果残留
+          await clearShotResultFiles(safeId ? [safeId] : undefined)
+
+          const imageWrites: Array<Promise<void>> = [fsp.writeFile(sourcePath, buffer)]
+
+          let shotSourcePath: string | undefined
+          let shotResultPath: string | undefined
+          if (safeId) {
+            shotSourcePath = path.join(shotsDir, `${safeId}-source.${ext}`)
+            shotResultPath = path.join(shotsDir, `${safeId}-result.png`)
+            imageWrites.push(fsp.writeFile(shotSourcePath, buffer))
+          }
+
+          // 先确保所有参考底图落盘，再写入 job.json 触发监听零延迟唤醒
+          await Promise.all(imageWrites)
+
+          const submittedAt = Date.now()
+          const jobMeta = {
+            mode: 'single',
+            submittedAt,
+            preferredModel: body.preferredModel ?? 'gemini-nano-banana-2.1',
+            imageSize: body.imageSize ?? '2K',
+            shotId: safeId ?? 'default',
+            label: body.label ?? '当前视角',
+            sourceImagePath: shotSourcePath ?? sourcePath,
+            resultImagePath: shotResultPath ?? path.join(bridgeDir, 'result.png'),
+            style: body.style,
+            englishPrompt: body.englishPrompt,
+            chinesePrompt: body.chinesePrompt,
+            negativePrompt: body.negativePrompt,
+            config: sanitizeConfigForJob(body.config)
+          }
+          await Promise.all([
+            fsp.writeFile(
+              progressPath,
+              JSON.stringify(
+                {
+                  stage: 'queued',
+                  submittedAt,
+                  totalShots: 1,
+                  completedShots: 0,
+                  message: `已提交「${jobMeta.label}」，正在即时唤醒 Antigravity...`,
+                  updatedAt: submittedAt
+                },
+                null,
+                2
+              ),
+              'utf-8'
+            ),
+            fsp.writeFile(path.join(bridgeDir, 'job.json'), JSON.stringify(jobMeta, null, 2), 'utf-8')
+          ])
+
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ ok: true, submittedAt: jobMeta.submittedAt }))
+        } catch (err) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.end(
+            JSON.stringify({
+              ok: false,
+              error: err instanceof Error ? err.message : '保存渲染任务失败'
+            })
+          )
+        }
+      })
+
+      // 2. 多角度批量提交接口（并发异步写盘，耗时 < 30ms）
+      server.middlewares.use('/api/ai-bridge/submit-batch', async (req, res, next) => {
+        if (req.method !== 'POST') return next()
+        try {
+          await ensureDirs()
+          const raw = await readJsonBody(req)
+          const body = JSON.parse(raw) as {
+            preferredModel?: string
+            imageSize?: string
+            shots: BridgeShotPayload[]
+          }
+
+          // 批量新提交时清理所有旧成图，保证前端不会继续展示上次渲染的旧照片
+          await clearShotResultFiles()
+
+          const submittedAt = Date.now()
+          const writeTasks: Array<Promise<void>> = []
+          const jobShots = body.shots.map((shot) => {
+            const safeId = shot.id.replace(/[^a-zA-Z0-9_-]/g, '')
+            const { ext, buffer } = parseDataUrl(shot.baseImageDataUrl)
+            const srcPath = path.join(shotsDir, `${safeId}-source.${ext}`)
+            const outPath = path.join(shotsDir, `${safeId}-result.png`)
+            writeTasks.push(fsp.writeFile(srcPath, buffer))
+
+            return {
+              id: safeId,
+              label: shot.label,
+              sourceImagePath: srcPath,
+              resultImagePath: outPath,
+              style: shot.style,
+              pose: shot.pose,
+              englishPrompt: shot.englishPrompt,
+              chinesePrompt: shot.chinesePrompt,
+              negativePrompt: shot.negativePrompt,
+              config: sanitizeConfigForJob(shot.config)
+            }
+          })
+
+          // 先确保全部角度参考底图写盘完成，再写入 batch-job.json 毫秒级唤醒监听
+          await Promise.all(writeTasks)
+
+          const batchJob = {
+            mode: 'batch',
+            submittedAt,
+            preferredModel: body.preferredModel ?? 'gemini-nano-banana-2.1',
+            imageSize: body.imageSize ?? '2K',
+            totalShots: jobShots.length,
+            shots: jobShots
+          }
+          await Promise.all([
+            fsp.writeFile(
+              progressPath,
+              JSON.stringify(
+                {
+                  stage: 'queued',
+                  submittedAt,
+                  totalShots: jobShots.length,
+                  completedShots: 0,
+                  message: `已提交 ${jobShots.length} 个角度，正在即时唤醒 Antigravity...`,
+                  updatedAt: submittedAt
+                },
+                null,
+                2
+              ),
+              'utf-8'
+            ),
+            fsp.writeFile(
+              path.join(bridgeDir, 'batch-job.json'),
+              JSON.stringify(batchJob, null, 2),
+              'utf-8'
+            )
+          ])
+
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ ok: true, submittedAt, totalShots: jobShots.length }))
+        } catch (err) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.end(
+            JSON.stringify({
+              ok: false,
+              error: err instanceof Error ? err.message : '保存多角度批量任务失败'
+            })
+          )
+        }
+      })
+
+      // 3. 手动清空历史成图接口
+      server.middlewares.use('/api/ai-bridge/clear', async (req, res, next) => {
+        if (req.method !== 'POST') return next()
+        try {
+          await clearShotResultFiles()
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ ok: true }))
+        } catch (err) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '清理失败' }))
+        }
+      })
+
+      // 4. 状态与多角度成图轮询接口（自动过滤早于最新提交时间的过期旧图）
+      server.middlewares.use('/api/ai-bridge/status', (req, res, next) => {
+        if (req.method !== 'GET') return next()
+        if (!fs.existsSync(shotsDir)) fs.mkdirSync(shotsDir, { recursive: true })
+
+        const latestSubmittedAt = readLatestSubmittedAt()
+        const minValidMtime = latestSubmittedAt > 0 ? latestSubmittedAt - 1500 : 0
+
+        const resultPath = path.join(bridgeDir, 'result.png')
+        const rawResultMtime = fs.existsSync(resultPath)
+          ? Math.floor(fs.statSync(resultPath).mtimeMs)
+          : 0
+        const resultUpdatedAt = rawResultMtime >= minValidMtime ? rawResultMtime : 0
+
+        const shotResults: Record<string, { url: string; updatedAt: number }> = {}
+        for (const file of fs.readdirSync(shotsDir)) {
+          const match = file.match(/^(.+)-result\.(png|jpg|jpeg|webp)$/i)
+          if (match) {
+            const shotId = match[1]
+            const mtime = Math.floor(fs.statSync(path.join(shotsDir, file)).mtimeMs)
+            if (mtime >= minValidMtime) {
+              shotResults[shotId] = {
+                url: `/ai-bridge/shots/${file}?t=${mtime}`,
+                updatedAt: mtime
+              }
+            }
+          }
+        }
+
+        const heartbeatPath = path.join(bridgeDir, '.watcher-alive')
+        const watcherOnline =
+          fs.existsSync(heartbeatPath) &&
+          Date.now() - fs.statSync(heartbeatPath).mtimeMs < 12000
+
+        let progress: Record<string, unknown> | null = null
+        if (fs.existsSync(progressPath)) {
+          try {
+            const parsed = JSON.parse(fs.readFileSync(progressPath, 'utf-8')) as {
+              submittedAt?: number
+              [k: string]: unknown
+            }
+            if (!latestSubmittedAt || (parsed.submittedAt ?? 0) >= latestSubmittedAt - 1500) {
+              progress = parsed
+            }
+          } catch {
+            // ignore
+          }
+        }
+
+        res.statusCode = 200
+        res.setHeader('Content-Type', 'application/json')
+        res.end(
+          JSON.stringify({
+            latestSubmittedAt,
+            watcherOnline,
+            progress,
+            hasResult: resultUpdatedAt > 0,
+            resultUpdatedAt,
+            resultUrl: resultUpdatedAt > 0 ? `/ai-bridge/result.png?t=${resultUpdatedAt}` : null,
+            shotResults
+          })
+        )
+      })
+
+      // 5. 方案库本地持久化接口（列出所有已保存方案摘要）
+      server.middlewares.use('/api/schemes/list', async (req, res, next) => {
+        if (req.method !== 'GET') return next()
+        try {
+          await ensureSchemesDir()
+          const files = await fsp.readdir(schemesDir)
+          const metas: Array<Record<string, unknown>> = []
+          for (const file of files) {
+            if (!file.endsWith('.json') || file.startsWith('_')) continue
+            try {
+              const parsed = JSON.parse(
+                await fsp.readFile(path.join(schemesDir, file), 'utf-8')
+              ) as Record<string, unknown>
+              metas.push({
+                id: parsed.id,
+                name: parsed.name,
+                createdAt: parsed.createdAt,
+                updatedAt: parsed.updatedAt,
+                thumbnailDataUrl: parsed.thumbnailDataUrl ?? null,
+                sourceMode: parsed.sourceMode,
+                sceneLabel: parsed.sceneLabel,
+                craftLabel: parsed.craftLabel,
+                brandLabel: parsed.brandLabel
+              })
+            } catch {
+              // 忽略损坏文件
+            }
+          }
+          metas.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ ok: true, schemes: metas }))
+        } catch (err) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '读取方案列表失败' }))
+        }
+      })
+
+      // 6. 读取单个完整方案（含 SVG / 实拍图 / 3D 镜头角度）
+      server.middlewares.use('/api/schemes/get', async (req, res, next) => {
+        if (req.method !== 'GET') return next()
+        try {
+          await ensureSchemesDir()
+          const url = new URL(req.url || '', 'http://localhost')
+          const rawId = url.searchParams.get('id') || ''
+          const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '')
+          if (!safeId) {
+            res.statusCode = 400
+            res.end(JSON.stringify({ ok: false, error: '缺少方案 ID' }))
+            return
+          }
+          const targetPath = path.join(schemesDir, `${safeId}.json`)
+          if (!fs.existsSync(targetPath)) {
+            res.statusCode = 404
+            res.end(JSON.stringify({ ok: false, error: '方案不存在' }))
+            return
+          }
+          const content = await fsp.readFile(targetPath, 'utf-8')
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ ok: true, scheme: JSON.parse(content) }))
+        } catch (err) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '读取方案失败' }))
+        }
+      })
+
+      // 7. 保存或覆盖命名方案到本地硬盘
+      server.middlewares.use('/api/schemes/save', async (req, res, next) => {
+        if (req.method !== 'POST') return next()
+        try {
+          await ensureSchemesDir()
+          const raw = await readJsonBody(req)
+          const body = JSON.parse(raw) as { id?: string; [k: string]: unknown }
+          const safeId = String(body.id || `scheme-${Date.now().toString(36)}`).replace(/[^a-zA-Z0-9_-]/g, '')
+          const payload = { ...body, id: safeId }
+          await fsp.writeFile(
+            path.join(schemesDir, `${safeId}.json`),
+            JSON.stringify(payload, null, 2),
+            'utf-8'
+          )
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ ok: true, id: safeId }))
+        } catch (err) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '保存方案失败' }))
+        }
+      })
+
+      // 8. 删除方案
+      server.middlewares.use('/api/schemes/delete', async (req, res, next) => {
+        if (req.method !== 'POST') return next()
+        try {
+          await ensureSchemesDir()
+          const raw = await readJsonBody(req)
+          const body = JSON.parse(raw) as { id?: string }
+          const safeId = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '')
+          if (safeId) {
+            await removeIfExists(path.join(schemesDir, `${safeId}.json`))
+          }
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ ok: true }))
+        } catch (err) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '删除方案失败' }))
+        }
+      })
+
+      // 9. 自动草稿读写（防刷新/重启丢失现场）
+      server.middlewares.use('/api/schemes/draft', async (req, res, next) => {
+        if (req.method === 'GET') {
+          try {
+            if (!fs.existsSync(draftFilePath)) {
+              res.statusCode = 200
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ ok: true, draft: null }))
+              return
+            }
+            const content = await fsp.readFile(draftFilePath, 'utf-8')
+            res.statusCode = 200
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ ok: true, draft: JSON.parse(content) }))
+          } catch {
+            res.statusCode = 200
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ ok: true, draft: null }))
+          }
+          return
+        }
+        if (req.method === 'POST') {
+          try {
+            await ensureSchemesDir()
+            const raw = await readJsonBody(req)
+            await fsp.writeFile(draftFilePath, raw, 'utf-8')
+            res.statusCode = 200
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ ok: true }))
+          } catch (err) {
+            res.statusCode = 500
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '保存草稿失败' }))
+          }
+          return
+        }
+        return next()
+      })
+    }
+  }
+}
+
+export default defineConfig({
+  plugins: [vue(), aiBridgePlugin()],
+  server: {
+    port: 5174,
+    host: '127.0.0.1'
+  }
+})

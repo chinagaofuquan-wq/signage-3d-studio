@@ -1,0 +1,99 @@
+:root {
+  --bg-panel: rgba(15, 18, 26, 0.78);
+  --bg-panel-strong: rgba(13, 16, 24, 0.9);
+  --border: rgba(255, 255, 255, 0.11);
+  --border-hover: rgba(255, 255, 255, 0.24);
+  --text-main: #f4f6fa;
+  --text-sub: rgba(230, 236, 248, 0.7);
+  --text-muted: rgba(230, 236, 248, 0.45);
+  --accent: #f0b95b;
+  --accent-soft: rgba(240, 185, 91, 0.16);
+  --shadow: 0 20px 50px rgba(0, 0, 0, 0.48);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #080b12;
+  color: var(--text-main);
+  -webkit-font-smoothing: antialiased;
+}
+
+.glass {
+  background: var(--bg-panel);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text-sub);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  backdrop-filter: blur(14px);
+  white-space: nowrap;
+}
+
+.pill-btn:hover {
+  color: var(--text-main);
+  border-color: var(--border-hover);
+}
+
+.pill-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.pill-btn.power-on {
+  background: rgba(74, 222, 128, 0.14);
+  border-color: rgba(74, 222, 128, 0.65);
+  color: #86efac;
+}
+
+.pill-btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #16130d;
+  font-weight: 600;
+}
+
+.pill-btn.primary:hover {
+  filter: brightness(1.07);
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}

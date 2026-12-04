@@ -1,0 +1,135 @@
+export type SceneEnvironmentType = 'storefront' | 'lobby' | 'outdoor' | 'photo-scene'
+
+export type StorefrontStyleType =
+  | 'cafe'
+  | 'chinese-dining'
+  | 'tea-beverage'
+  | 'fashion-boutique'
+  | 'bar-nightlife'
+  | 'tech-retail'
+  | 'beauty-clinic'
+  | 'convenience-mart'
+
+export type TimeOfDay = 'day' | 'dusk' | 'night'
+
+export type WallMaterialType =
+  | 'dark-slate'
+  | 'brushed-black-alu'
+  | 'warm-marble'
+  | 'wood-slat'
+  | 'concrete'
+
+export type SignageCraftType =
+  | 'front-lit'
+  | 'back-lit'
+  | 'mini-lit'
+  | 'neon'
+  | 'metal-solid'
+
+export type ShellFinishType =
+  | 'brushed-gold'
+  | 'brushed-steel'
+  | 'black-titanium'
+  | 'rose-gold'
+  | 'matte-white'
+  | 'matte-black'
+
+export type SignageSourceMode = 'text' | 'image-3d' | 'svg' | 'pylon' | 'model'
+
+export type MountMode = 'wall' | 'ground'
+
+export type ImageCutoutMode = 'auto' | 'remove-white' | 'remove-black' | 'alpha'
+
+export type ImageFaceStyle = 'original-color' | 'craft-only'
+
+export interface Image3DParams {
+  imageDataUrl?: string
+  fileName?: string
+  cutoutMode: ImageCutoutMode
+  threshold: number // 10 ~ 245
+  invert: boolean
+  smoothness: number // 0 ~ 5
+  bevelMm: number // 0 ~ 8 mm
+  faceStyle: ImageFaceStyle
+  widthMeters: number // 1.5 ~ 6.5 m
+}
+
+export interface PhotoSceneParams {
+  /** 若使用内置真实商业街景库，则记录对应街景模板 ID；用户自定义上传时为 undefined */
+  streetSceneId?: string
+  photoDataUrl?: string
+  fileName?: string
+  /** 实拍图宽高比（宽 / 高） */
+  aspectRatio: number
+  /** 在实拍图上的归一化招牌安装框（0 ~ 1） */
+  boxX: number // 中心 X (0.1 ~ 0.9)
+  boxY: number // 中心 Y (0.1 ~ 0.9，从上往下)
+  boxWidth: number // 宽度占比 (0.12 ~ 0.9)
+  /** 三轴透视贴合微调（度） */
+  yawDeg: number // -35 ~ +35
+  pitchDeg: number // -20 ~ +20
+  rollDeg: number // -15 ~ +15
+  /** 夜景/黄昏自动压暗强度 (0.2 ~ 1.0) */
+  nightDarken: number
+}
+
+export interface TextLayerTransform {
+  /** 独立缩放比例（默认 1.0，支持无极放大缩小） */
+  scale: number
+  /** 水平左右位移（默认 0，左负右正） */
+  offsetX: number
+  /** 垂直上下位移（默认 0，下负上正） */
+  offsetY: number
+}
+
+export interface SignageConfig {
+  presetId: string
+  sourceMode: SignageSourceMode
+  mountMode: MountMode
+  sceneType: SceneEnvironmentType
+  storefrontStyle: StorefrontStyleType
+  wallMaterial: WallMaterialType
+  timeOfDay: TimeOfDay
+  powerOn: boolean
+
+  // 文本模式参数
+  mainText: string
+  subText: string
+  fontFamily: string
+  subFontFamily: string
+  mainTextTransform: TextLayerTransform
+  subTextTransform: TextLayerTransform
+  includeSideLightbox: boolean
+
+  // 图片转 3D 参数建模
+  image3d: Image3DParams
+
+  // 现场实拍照片上墙场景参数
+  photoScene: PhotoSceneParams
+
+  // 工艺与材质参数
+  craft: SignageCraftType
+  shellFinish: ShellFinishType
+  ledColor: string
+  ledIntensity: number // 0.4 ~ 2.5
+  depthCm: number // 2 ~ 12 cm
+  standoffCm: number // 0 ~ 8 cm (离墙距离)
+  scale: number // 无极缩放比例（默认 1.0，支持任意正数连续放大与缩小）
+
+  // SVG 自定义数据
+  svgContent?: string
+  svgFileName?: string
+  svgOffsetX: number
+  svgOffsetY: number
+
+  // 自定义 3D 模型标识
+  customModelName?: string
+}
+
+export interface SignagePreset {
+  id: string
+  name: string
+  tag: string
+  description: string
+  config: Partial<SignageConfig>
+}

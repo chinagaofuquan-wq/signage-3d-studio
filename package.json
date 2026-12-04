@@ -1,0 +1,45 @@
+{
+  "name": "signage-3d-studio",
+  "version": "1.0.0",
+  "description": "SIGNAGE 3D - Open-source Web3D commercial signage customization, GPU path tracing, 20+ real street storefront mockups & multi-angle AI rendering studio",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chinagaofuquan-wq/signage-3d-studio.git"
+  },
+  "homepage": "https://github.com/chinagaofuquan-wq/signage-3d-studio#readme",
+  "keywords": [
+    "web3d",
+    "threejs",
+    "signage",
+    "storefront",
+    "pathtracing",
+    "vue3",
+    "typescript",
+    "3d-text",
+    "svg-to-3d"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview",
+    "watch:ai": "node scripts/watch-ai-bridge.mjs"
+  },
+  "dependencies": {
+    "jszip": "^3.10.2",
+    "lucide-vue-next": "^0.469.0",
+    "three": "^0.171.0",
+    "three-gpu-pathtracer": "^0.0.23",
+    "three-mesh-bvh": "^0.7.8",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.171.0",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.7",
+    "vue-tsc": "^2.2.0"
+  }
+}
