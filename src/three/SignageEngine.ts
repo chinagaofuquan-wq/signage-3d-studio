@@ -201,7 +201,7 @@ export class SignageEngine {
     this.scene.add(this.dirLight)
 
     this.dracoLoader = new DRACOLoader()
-    this.dracoLoader.setDecoderPath('/draco/')
+    this.dracoLoader.setDecoderPath(`${import.meta.env.BASE_URL}draco/`)
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize())
     this.resizeObserver.observe(container)

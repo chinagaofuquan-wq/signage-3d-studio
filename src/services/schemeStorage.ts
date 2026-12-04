@@ -98,7 +98,12 @@ export function normalizeLoadedConfig(raw: Partial<SignageConfig> | undefined): 
     },
     photoScene: {
       ...base.photoScene,
-      ...(raw?.photoScene ?? {})
+      ...(raw?.photoScene ?? {}),
+      photoDataUrl:
+        typeof raw?.photoScene?.photoDataUrl === 'string' &&
+        raw.photoScene.photoDataUrl.startsWith('/street-scenes/')
+          ? `${import.meta.env.BASE_URL}${raw.photoScene.photoDataUrl.slice(1)}`
+          : raw?.photoScene?.photoDataUrl ?? base.photoScene.photoDataUrl
     },
     svgOffsetX: typeof raw?.svgOffsetX === 'number' ? raw.svgOffsetX : 0,
     svgOffsetY: typeof raw?.svgOffsetY === 'number' ? raw.svgOffsetY : 0

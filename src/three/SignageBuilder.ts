@@ -17,6 +17,8 @@ import {
   getRecommendedFontWeight
 } from './FontCatalog'
 
+const STREET_BASE = `${import.meta.env.BASE_URL}street-scenes/`
+
 export const SIGNAGE_PRESETS: SignagePreset[] = [
   {
     id: 'street-cafe-case',
@@ -43,7 +45,7 @@ export const SIGNAGE_PRESETS: SignagePreset[] = [
       includeSideLightbox: false,
       photoScene: {
         streetSceneId: 'street-cafe',
-        photoDataUrl: '/street-scenes/street-cafe.jpg',
+        photoDataUrl: `${STREET_BASE}street-cafe.jpg`,
         fileName: '安福路精品咖啡街景',
         aspectRatio: 16 / 9,
         boxX: 0.505,
@@ -81,7 +83,7 @@ export const SIGNAGE_PRESETS: SignagePreset[] = [
       includeSideLightbox: false,
       photoScene: {
         streetSceneId: 'street-chinese',
-        photoDataUrl: '/street-scenes/street-chinese.jpg',
+        photoDataUrl: `${STREET_BASE}street-chinese.jpg`,
         fileName: '新中式餐饮茶楼街景',
         aspectRatio: 16 / 9,
         boxX: 0.5,
@@ -119,7 +121,7 @@ export const SIGNAGE_PRESETS: SignagePreset[] = [
       includeSideLightbox: false,
       photoScene: {
         streetSceneId: 'street-bar',
-        photoDataUrl: '/street-scenes/street-bar.jpg',
+        photoDataUrl: `${STREET_BASE}street-bar.jpg`,
         fileName: '夜经济工业风酒吧街景',
         aspectRatio: 16 / 9,
         boxX: 0.5,
@@ -193,7 +195,7 @@ export const DEFAULT_SIGNAGE_CONFIG: SignageConfig = {
   },
   photoScene: {
     streetSceneId: 'street-cafe',
-    photoDataUrl: '/street-scenes/street-cafe.jpg',
+    photoDataUrl: `${STREET_BASE}street-cafe.jpg`,
     fileName: '安福路精品咖啡街景',
     aspectRatio: 16 / 9,
     boxX: 0.505,

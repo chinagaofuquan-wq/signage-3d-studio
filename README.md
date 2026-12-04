@@ -3,9 +3,12 @@
 > 基于 **Vue 3 + TypeScript + Three.js + WebGL GPU 物理路径追踪** 的开源商业广告标识与门头实景可视化定制平台。支持中英文立体字实时挤出、图片智能抠图建模、SVG 矢量上墙、20 套真实商业街景门头库、多角度 AI 实景重绘与 4K 提案套图一键导出。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-f0b95b.svg)](LICENSE)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-4ade80.svg)](https://chinagaofuquan-wq.github.io/signage-3d-studio/)
 [![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883.svg)](https://vuejs.org/)
 [![Three.js](https://img.shields.io/badge/Three.js-0.171-000000.svg)](https://threejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178c6.svg)](https://www.typescriptlang.org/)
+
+**在线免费体验地址 Live Demo**：👉 [https://chinagaofuquan-wq.github.io/signage-3d-studio/](https://chinagaofuquan-wq.github.io/signage-3d-studio/)
 
 ---
 
