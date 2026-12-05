@@ -126,11 +126,19 @@ function composeWithProposalFooter(
     config.sceneType === 'photo-scene'
       ? getStreetScenePresetById(config.photoScene.streetSceneId)
       : undefined
+  const activeSignageScene =
+    config.sceneType === 'lobby'
+      ? getSignageScenePresetById(config.photoScene.streetSceneId || config.signageSceneStyle)
+      : undefined
   const storefrontLabel =
     config.sceneType === 'storefront'
       ? STOREFRONT_STYLES.find((s) => s.id === config.storefrontStyle)?.label ?? '商业门头'
       : config.sceneType === 'lobby'
-        ? `标识场景 · ${getSignageScenePresetById(config.signageSceneStyle).name}`
+        ? activeSignageScene
+          ? `标识实景 · ${activeSignageScene.name}`
+          : config.photoScene.fileName
+            ? `标识实拍 · ${config.photoScene.fileName}`
+            : SCENE_LABEL.lobby
         : config.sceneType === 'photo-scene'
           ? activeStreetScene
             ? `真实街景 · ${activeStreetScene.name}`
@@ -139,7 +147,7 @@ function composeWithProposalFooter(
               : SCENE_LABEL['photo-scene']
           : SCENE_LABEL[config.sceneType]
   const subLine = `${config.subText || 'SIGNAGE 3D VISUALIZATION'}  ·  ${storefrontLabel}${
-    config.sceneType !== 'outdoor' && config.sceneType !== 'photo-scene'
+    config.sceneType === 'storefront'
       ? ` / ${WALL_LABEL[config.wallMaterial]}`
       : ''
   }  ·  ${engineTag}`

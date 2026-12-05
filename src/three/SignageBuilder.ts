@@ -166,7 +166,7 @@ export const DEFAULT_SIGNAGE_CONFIG: SignageConfig = {
   mountMode: 'wall',
   sceneType: 'photo-scene',
   storefrontStyle: 'cafe',
-  signageSceneStyle: 'wayfinding-pylon',
+  signageSceneStyle: 'signage-park-gate',
   wallMaterial: 'dark-slate',
   timeOfDay: 'night',
   powerOn: true,

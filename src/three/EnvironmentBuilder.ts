@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import type {
   PhotoSceneParams,
   SceneEnvironmentType,
-  SignageSceneStyleType,
   StorefrontStyleType,
   TimeOfDay,
   WallMaterialType
@@ -14,7 +13,6 @@ import {
   createWallPbrTextures
 } from './PbrTextures'
 import { buildStorefrontBusinessDetails } from './StorefrontPresets'
-import { buildSignageSceneEnvironment } from './SignageSceneCatalog'
 
 export interface BuiltEnvironment {
   group: THREE.Group
@@ -155,12 +153,12 @@ export function buildSceneEnvironment(
   wallType: WallMaterialType,
   photoTexture?: THREE.Texture | null,
   photoParams?: PhotoSceneParams,
-  storefrontStyle: StorefrontStyleType = 'cafe',
-  signageSceneStyle: SignageSceneStyleType = 'wayfinding-pylon'
+  storefrontStyle: StorefrontStyleType = 'cafe'
 ): BuiltEnvironment {
   if (sceneType === 'storefront') return buildStorefront(wallType, storefrontStyle)
-  if (sceneType === 'lobby') return buildSignageSceneEnvironment(signageSceneStyle, wallType)
-  if (sceneType === 'photo-scene') return buildPhotoScene(photoTexture ?? null, photoParams)
+  if (sceneType === 'photo-scene' || sceneType === 'lobby') {
+    return buildPhotoScene(photoTexture ?? null, photoParams)
+  }
   return buildOutdoorPlaza()
 }
 

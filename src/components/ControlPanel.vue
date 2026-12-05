@@ -31,7 +31,6 @@ import type {
   ShellFinishType,
   SignageConfig,
   SignageCraftType,
-  SignageSceneStyleType,
   SignageSourceMode,
   StorefrontStyleType,
   TextLayerTransform,
@@ -41,8 +40,8 @@ import { STOREFRONT_STYLES } from '../three/StorefrontPresets'
 import {
   SIGNAGE_SCENE_GROUPS,
   SIGNAGE_SCENE_PRESETS,
-  getSignageScenePresetById,
-  type SignageSceneGroupId
+  type SignageSceneGroupId,
+  type SignageScenePreset
 } from '../three/SignageSceneCatalog'
 import {
   STREET_SCENE_GROUPS,
@@ -71,6 +70,7 @@ const emit = defineEmits<{
   (e: 'use-sample-logo-image'): void
   (e: 'upload-photo-scene', file: File): void
   (e: 'select-street-scene', preset: StreetScenePreset): void
+  (e: 'select-signage-scene', preset: SignageScenePreset): void
   (e: 'open-photo-region'): void
   (e: 'upload-svg', file: File): void
   (e: 'upload-model', file: File): void
@@ -261,30 +261,6 @@ function selectStorefrontStyle(storefrontStyle: StorefrontStyleType) {
   patch({ storefrontStyle })
 }
 
-// 标识场景库（标牌 / 标志 / 导视系统）分组与快捷切换
-const activeSignageGroup = ref<SignageSceneGroupId>('all')
-const activeSignageScene = computed(() =>
-  getSignageScenePresetById(props.config.signageSceneStyle)
-)
-const filteredSignageScenes = computed(() => {
-  if (activeSignageGroup.value === 'all') return SIGNAGE_SCENE_PRESETS
-  return SIGNAGE_SCENE_PRESETS.filter((item) => item.group === activeSignageGroup.value)
-})
-function getSignageGroupCount(groupId: SignageSceneGroupId): number {
-  if (groupId === 'all') return SIGNAGE_SCENE_PRESETS.length
-  return SIGNAGE_SCENE_PRESETS.filter((item) => item.group === groupId).length
-}
-function selectSignageSceneStyle(signageSceneStyle: SignageSceneStyleType) {
-  const preset = getSignageScenePresetById(signageSceneStyle)
-  patch({ signageSceneStyle, timeOfDay: preset.recommendedTime })
-}
-function cycleSignageScene(delta: 1 | -1) {
-  const list = SIGNAGE_SCENE_PRESETS
-  const idx = list.findIndex((item) => item.id === props.config.signageSceneStyle)
-  const nextIdx = idx < 0 ? 0 : (idx + delta + list.length) % list.length
-  selectSignageSceneStyle(list[nextIdx].id)
-}
-
 // 标识整体比例无极缩放：对数滑块（10% ~ 1000%，100% 居正中）+ 长按无上限连续缩放 + 手动输入任意百分比
 const scaleSliderValue = computed(() => {
   const s = Math.max(0.01, props.config.scale || 1)
@@ -348,10 +324,16 @@ function startContinuousScale(direction: 1 | -1) {
   holdRaf = requestAnimationFrame(tick)
 }
 
-// 真实街景下拉菜单状态、业态分组与关键词检索
+// 真实街景 / 标识实景 统一可视化下拉菜单状态、业态分组与关键词检索
 const streetDropdownOpen = ref(false)
 const activeStreetGroup = ref<StreetSceneGroupId>('all')
+const activeSignageGroup = ref<SignageSceneGroupId>('all')
 const streetSearchQuery = ref('')
+
+const isSignagePhotoMode = computed(() => props.config.sceneType === 'lobby')
+const isPhotoBasedScene = computed(
+  () => props.config.sceneType === 'photo-scene' || props.config.sceneType === 'lobby'
+)
 
 const activeStreetScene = computed(
   () =>
@@ -359,15 +341,52 @@ const activeStreetScene = computed(
     STREET_SCENE_PRESETS[0]
 )
 
-function getStreetGroupCount(groupId: StreetSceneGroupId): number {
-  if (groupId === 'all') return STREET_SCENE_PRESETS.length
-  return STREET_SCENE_PRESETS.filter((s) => s.group === groupId).length
+const activeSignageScene = computed(
+  () =>
+    SIGNAGE_SCENE_PRESETS.find((s) => s.id === props.config.photoScene.streetSceneId) ??
+    SIGNAGE_SCENE_PRESETS.find((s) => s.id === props.config.signageSceneStyle) ??
+    SIGNAGE_SCENE_PRESETS[0]
+)
+
+const currentPhotoPresets = computed(() =>
+  isSignagePhotoMode.value ? SIGNAGE_SCENE_PRESETS : STREET_SCENE_PRESETS
+)
+
+const currentPhotoGroups = computed(() =>
+  isSignagePhotoMode.value ? SIGNAGE_SCENE_GROUPS : STREET_SCENE_GROUPS
+)
+
+const activePhotoGroupId = computed(() =>
+  isSignagePhotoMode.value ? activeSignageGroup.value : activeStreetGroup.value
+)
+
+function setActivePhotoGroup(id: string) {
+  if (isSignagePhotoMode.value) {
+    activeSignageGroup.value = id as SignageSceneGroupId
+  } else {
+    activeStreetGroup.value = id as StreetSceneGroupId
+  }
 }
 
-const filteredStreetScenes = computed(() => {
+const activePhotoScenePreset = computed(() =>
+  isSignagePhotoMode.value ? activeSignageScene.value : activeStreetScene.value
+)
+
+const isCurrentPhotoPresetMatched = computed(() =>
+  currentPhotoPresets.value.some((s) => s.id === props.config.photoScene.streetSceneId)
+)
+
+function getPhotoGroupCount(groupId: string): number {
+  const list = currentPhotoPresets.value
+  if (groupId === 'all') return list.length
+  return list.filter((s) => s.group === groupId).length
+}
+
+const filteredPhotoScenes = computed(() => {
   const q = streetSearchQuery.value.trim().toLowerCase()
-  return STREET_SCENE_PRESETS.filter((s) => {
-    const groupMatch = activeStreetGroup.value === 'all' || s.group === activeStreetGroup.value
+  const grp = activePhotoGroupId.value
+  return currentPhotoPresets.value.filter((s) => {
+    const groupMatch = grp === 'all' || s.group === grp
     if (!groupMatch) return false
     if (!q) return true
     return (
@@ -379,16 +398,20 @@ const filteredStreetScenes = computed(() => {
   })
 })
 
-function pickStreetScene(scene: StreetScenePreset) {
-  emit('select-street-scene', scene)
+function pickPhotoScene(scene: StreetScenePreset | SignageScenePreset) {
+  if (isSignagePhotoMode.value) {
+    emit('select-signage-scene', scene as SignageScenePreset)
+  } else {
+    emit('select-street-scene', scene as StreetScenePreset)
+  }
   streetDropdownOpen.value = false
 }
 
-function cycleStreetScene(delta: 1 | -1) {
-  const list = STREET_SCENE_PRESETS
+function cyclePhotoScene(delta: 1 | -1) {
+  const list = currentPhotoPresets.value
   const curIdx = list.findIndex((s) => s.id === props.config.photoScene.streetSceneId)
   const nextIdx = curIdx < 0 ? 0 : (curIdx + delta + list.length) % list.length
-  emit('select-street-scene', list[nextIdx])
+  pickPhotoScene(list[nextIdx])
 }
 
 // 主品牌文字 & 宣传语独立字体选择 + 本地自定义字体导入
@@ -531,7 +554,9 @@ const sceneSummary = computed(() => {
     return st ? `3D · ${st}` : '3D门头'
   }
   if (props.config.sceneType === 'lobby') {
-    return `标识 · ${activeSignageScene.value.category}`
+    return isCurrentPhotoPresetMatched.value
+      ? `标识 · ${activeSignageScene.value.category}`
+      : props.config.photoScene.fileName || '自定义标识实拍'
   }
   return SCENE_OPTIONS.find((s) => s.id === props.config.sceneType)?.label ?? '实景环境'
 })
@@ -1531,24 +1556,30 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <!-- 真实商业街景门头库 + 现场实拍照片上墙控制区 -->
-      <div v-if="config.sceneType === 'photo-scene'" class="photo-scene-box">
+      <!-- 真实商业街景 / 实景标识标牌库 + 现场实拍照片上墙控制区 -->
+      <div v-if="isPhotoBasedScene" class="photo-scene-box">
         <div class="street-head-row">
-          <div class="sub-label">真实街景门头库（{{ STREET_SCENE_PRESETS.length }} 套实拍街景）</div>
+          <div class="sub-label">
+            {{
+              isSignagePhotoMode
+                ? `标识标牌实景库（${SIGNAGE_SCENE_PRESETS.length} 套实拍标牌/冠名）`
+                : `真实街景门头库（${STREET_SCENE_PRESETS.length} 套实拍街景）`
+            }}
+          </div>
           <div class="street-cycle-btns">
             <button
               type="button"
               class="cycle-btn"
-              title="切换到上一套真实街景"
-              @click="cycleStreetScene(-1)"
+              :title="isSignagePhotoMode ? '切换到上一套标识实景' : '切换到上一套真实街景'"
+              @click="cyclePhotoScene(-1)"
             >
               <ChevronLeft :size="13" />
             </button>
             <button
               type="button"
               class="cycle-btn"
-              title="切换到下一套真实街景"
-              @click="cycleStreetScene(1)"
+              :title="isSignagePhotoMode ? '切换到下一套标识实景' : '切换到下一套真实街景'"
+              @click="cyclePhotoScene(1)"
             >
               <ChevronRight :size="13" />
             </button>
@@ -1565,28 +1596,36 @@ onBeforeUnmount(() => {
           >
             <div class="trigger-thumb">
               <img
-                :src="config.photoScene.photoDataUrl || activeStreetScene.imageUrl"
-                :alt="config.photoScene.fileName || activeStreetScene.name"
+                :src="
+                  isCurrentPhotoPresetMatched
+                    ? activePhotoScenePreset.imageUrl
+                    : config.photoScene.photoDataUrl || activePhotoScenePreset.imageUrl
+                "
+                :alt="
+                  isCurrentPhotoPresetMatched
+                    ? activePhotoScenePreset.name
+                    : config.photoScene.fileName || activePhotoScenePreset.name
+                "
               />
             </div>
             <div class="trigger-info">
               <div class="trigger-top">
                 <span class="trigger-cat">
-                  {{ config.photoScene.streetSceneId ? activeStreetScene.category : '自定义实拍' }}
+                  {{ isCurrentPhotoPresetMatched ? activePhotoScenePreset.category : '自定义实拍' }}
                 </span>
                 <span class="trigger-name">
                   {{
-                    config.photoScene.streetSceneId
-                      ? activeStreetScene.name
+                    isCurrentPhotoPresetMatched
+                      ? activePhotoScenePreset.name
                       : config.photoScene.fileName || '自定义现场照片'
                   }}
                 </span>
               </div>
               <span class="trigger-tag">
                 {{
-                  config.photoScene.streetSceneId
-                    ? activeStreetScene.tag
-                    : `点击展开下拉菜单切换内置 ${STREET_SCENE_PRESETS.length} 套商业街景`
+                  isCurrentPhotoPresetMatched
+                    ? activePhotoScenePreset.tag
+                    : `点击展开下拉菜单切换内置 ${currentPhotoPresets.length} 套实景`
                 }}
               </span>
             </div>
@@ -1598,33 +1637,37 @@ onBeforeUnmount(() => {
               v-model="streetSearchQuery"
               type="text"
               class="street-search-input"
-              placeholder="搜索门头品类（如：日料、珠宝、花店、电竞、口腔、健身、房产、园区...）"
+              :placeholder="
+                isSignagePhotoMode
+                  ? '搜索标识场景（如：门楼、形象墙、写字楼、酒店、商场...）'
+                  : '搜索门头品类（如：日料、珠宝、花店、电竞、口腔、健身、房产、园区...）'
+              "
             />
             <div class="street-group-bar">
               <button
-                v-for="g in STREET_SCENE_GROUPS"
+                v-for="g in currentPhotoGroups"
                 :key="g.id"
                 type="button"
                 class="group-pill"
-                :class="{ active: activeStreetGroup === g.id }"
-                @click="activeStreetGroup = g.id"
+                :class="{ active: activePhotoGroupId === g.id }"
+                @click="setActivePhotoGroup(g.id)"
               >
-                {{ g.label }} ({{ getStreetGroupCount(g.id) }})
+                {{ g.label }} ({{ getPhotoGroupCount(g.id) }})
               </button>
             </div>
 
             <div class="street-menu-list">
-              <div v-if="!filteredStreetScenes.length" class="street-empty">
-                未找到匹配的门头品类，可清空搜索词或点击下方上传实拍图
+              <div v-if="!filteredPhotoScenes.length" class="street-empty">
+                未找到匹配的实景模板，可清空搜索词或点击下方上传实拍图
               </div>
               <button
-                v-for="scene in filteredStreetScenes"
+                v-for="scene in filteredPhotoScenes"
                 :key="scene.id"
                 type="button"
                 class="street-option"
                 :class="{ active: config.photoScene.streetSceneId === scene.id }"
                 :title="scene.description"
-                @click="pickStreetScene(scene)"
+                @click="pickPhotoScene(scene)"
               >
                 <div class="option-thumb">
                   <img :src="scene.imageUrl" :alt="scene.name" loading="lazy" />
@@ -1657,14 +1700,16 @@ onBeforeUnmount(() => {
           <button class="upload-trigger" @click="photoSceneInputRef?.click()">
             <Camera :size="14" />
             <span>{{
-              !config.photoScene.streetSceneId && config.photoScene.fileName
+              !isCurrentPhotoPresetMatched && config.photoScene.fileName
                 ? `已上传：${config.photoScene.fileName}`
-                : '上传我自己的实拍门头照'
+                : isSignagePhotoMode
+                  ? '上传我自己的实拍标牌/导视照'
+                  : '上传我自己的实拍门头照'
             }}</span>
           </button>
           <button class="region-btn" @click="$emit('open-photo-region')">
             <Crop :size="14" />
-            <span>框选招牌区</span>
+            <span>{{ isSignagePhotoMode ? '框选标牌区' : '框选招牌区' }}</span>
           </button>
         </div>
 
@@ -1787,83 +1832,7 @@ onBeforeUnmount(() => {
           </div>
         </template>
 
-        <!-- 标识场景专属：标牌、标志、导视系统实景库 -->
-        <template v-else-if="config.sceneType === 'lobby'">
-          <div class="street-header-row">
-            <span class="sub-label" style="margin: 0">
-              标识标牌与导视场景（{{ SIGNAGE_SCENE_PRESETS.length }} 套）
-            </span>
-            <div class="street-cycle-btns">
-              <button
-                type="button"
-                class="cycle-btn"
-                title="切换到上一套标识导视场景"
-                @click="cycleSignageScene(-1)"
-              >
-                <ChevronLeft :size="13" />
-              </button>
-              <button
-                type="button"
-                class="cycle-btn"
-                title="切换到下一套标识导视场景"
-                @click="cycleSignageScene(1)"
-              >
-                <ChevronRight :size="13" />
-              </button>
-            </div>
-          </div>
-
-          <div class="street-group-bar">
-            <button
-              v-for="g in SIGNAGE_SCENE_GROUPS"
-              :key="g.id"
-              type="button"
-              class="group-pill"
-              :class="{ active: activeSignageGroup === g.id }"
-              @click="activeSignageGroup = g.id"
-            >
-              {{ g.label }} ({{ getSignageGroupCount(g.id) }})
-            </button>
-          </div>
-
-          <div class="industry-grid">
-            <button
-              v-for="item in filteredSignageScenes"
-              :key="item.id"
-              type="button"
-              class="industry-card"
-              :class="{ active: config.signageSceneStyle === item.id }"
-              :title="item.description"
-              @click="selectSignageSceneStyle(item.id)"
-            >
-              <div class="ind-top">
-                <span class="ind-dot" :style="{ backgroundColor: item.accentHex }"></span>
-                <span class="ind-name">{{ item.name }}</span>
-              </div>
-              <span class="ind-tag">{{ item.tag }}</span>
-            </button>
-          </div>
-
-          <input
-            ref="photoSceneInputRef"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            class="hidden"
-            @change="handlePhotoSceneSelect"
-          />
-          <button
-            type="button"
-            class="street-jump-banner"
-            @click="photoSceneInputRef?.click()"
-          >
-            <span>有自己的真实标牌/导视/墙面现场照片？</span>
-            <strong>上传实拍上墙 →</strong>
-          </button>
-        </template>
-
-        <div class="sub-label">
-          {{ config.sceneType === 'lobby' ? '标牌底板 / 载体面板材质' : '门头 / 背景墙材质' }}
-        </div>
+        <div class="sub-label">门头 / 背景墙材质</div>
         <div class="wall-chips">
           <button
             v-for="w in WALL_OPTIONS"

@@ -252,14 +252,16 @@ export function generateAiRenderPrompts(
       ? getStreetScenePresetById(config.photoScene.streetSceneId)
       : undefined
   const activeSignageScene =
-    config.sceneType === 'lobby' ? getSignageScenePresetById(config.signageSceneStyle) : undefined
+    config.sceneType === 'lobby'
+      ? getSignageScenePresetById(config.photoScene.streetSceneId || config.signageSceneStyle)
+      : undefined
 
   const wallEn =
-    config.sceneType !== 'outdoor' && config.sceneType !== 'photo-scene'
+    config.sceneType === 'storefront'
       ? `Mounted onto ${WALL_EN[config.wallMaterial]}.`
       : ''
   const wallZh =
-    config.sceneType !== 'outdoor' && config.sceneType !== 'photo-scene'
+    config.sceneType === 'storefront'
       ? `安装于${WALL_ZH[config.wallMaterial]}之上。`
       : ''
 
@@ -267,18 +269,22 @@ export function generateAiRenderPrompts(
     config.sceneType === 'storefront'
       ? STOREFRONT_STYLE_EN[config.storefrontStyle]
       : activeSignageScene
-        ? activeSignageScene.promptEn
+        ? `${activeSignageScene.promptEn}; strictly preserve the photographed signage carrier and architectural surroundings from the reference image while seamlessly blending the 3D signage shadows and light spill onto the mounting surface`
         : activeStreetScene
           ? `${activeStreetScene.promptEn}; strictly preserve the photographed storefront architecture and street elements from the reference image while seamlessly blending the 3D signage shadows and light spill onto the fascia`
-          : SCENE_EN[config.sceneType]
+          : config.sceneType === 'lobby'
+            ? SCENE_EN['photo-scene']
+            : SCENE_EN[config.sceneType]
   const sceneDescZh =
     config.sceneType === 'storefront'
       ? STOREFRONT_STYLE_ZH[config.storefrontStyle]
       : activeSignageScene
-        ? activeSignageScene.promptZh
+        ? `${activeSignageScene.promptZh}；严格保留参考底图中的真实标牌载体与周边实景，将 3D 发光标识阴影与背打溢光自然融于真实安装面之上`
         : activeStreetScene
           ? `${activeStreetScene.promptZh}；严格保留参考底图中的真实街景建筑与周边元素，将 3D 发光字阴影与背打溢光自然融于真实门头之上`
-          : SCENE_ZH[config.sceneType]
+          : config.sceneType === 'lobby'
+            ? SCENE_ZH['photo-scene']
+            : SCENE_ZH[config.sceneType]
 
   const englishPrompt = [
     `Photorealistic commercial architectural photography transforming this 3D layout into a real-world photograph.`,

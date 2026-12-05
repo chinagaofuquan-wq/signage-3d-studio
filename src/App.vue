@@ -29,6 +29,7 @@ import type {
 } from './types/signage'
 import { DEFAULT_SIGNAGE_CONFIG, SIGNAGE_PRESETS } from './three/SignageBuilder'
 import { STREET_SCENE_PRESETS, type StreetScenePreset } from './three/StreetSceneCatalog'
+import { SIGNAGE_SCENE_PRESETS, type SignageScenePreset } from './three/SignageSceneCatalog'
 import { renderCutoutPreviewDataUrl } from './three/ShapeVectorizer'
 import {
   SignageEngine,
@@ -150,7 +151,10 @@ async function hydrateConfigAndCamera(
       cutoutPreviewUrl.value = null
     }
 
-    if (config.sceneType === 'photo-scene' && config.photoScene.photoDataUrl) {
+    if (
+      (config.sceneType === 'photo-scene' || config.sceneType === 'lobby') &&
+      config.photoScene.photoDataUrl
+    ) {
       try {
         const ratio = await ensurePhotoSceneLoaded(config.photoScene.photoDataUrl)
         if (ratio) config.photoScene.aspectRatio = ratio
@@ -201,7 +205,10 @@ onMounted(async () => {
     return
   }
 
-  if (config.sceneType === 'photo-scene' && config.photoScene.photoDataUrl) {
+  if (
+    (config.sceneType === 'photo-scene' || config.sceneType === 'lobby') &&
+    config.photoScene.photoDataUrl
+  ) {
     try {
       const { aspectRatio } = await inst.loadCustomPhotoScene(config.photoScene.photoDataUrl)
       loadedPhotoSceneUrl = config.photoScene.photoDataUrl
@@ -326,20 +333,67 @@ async function handleSelectStreetScene(preset: StreetScenePreset) {
   }
 }
 
+async function handleSelectSignageScene(preset: SignageScenePreset) {
+  if (!engineRef.value) return
+  try {
+    const aspectRatio = (await ensurePhotoSceneLoaded(preset.imageUrl)) ?? preset.aspectRatio
+    config.sceneType = 'lobby'
+    config.signageSceneStyle = preset.id
+    config.mountMode = 'wall'
+    config.includeSideLightbox = false
+    config.photoScene = {
+      streetSceneId: preset.id,
+      photoDataUrl: preset.imageUrl,
+      fileName: preset.name,
+      aspectRatio,
+      boxX: preset.boxX,
+      boxY: preset.boxY,
+      boxWidth: preset.boxWidth,
+      yawDeg: preset.yawDeg,
+      pitchDeg: preset.pitchDeg,
+      rollDeg: preset.rollDeg,
+      nightDarken: preset.nightDarken
+    }
+    engineRef.value.applyConfig(cloneConfig(), true)
+    showToast(`已切换标识实景：${preset.name}（${preset.tag}）`)
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : '加载标识实景失败')
+  }
+}
+
 async function handleUpdate(patch: Partial<SignageConfig>) {
   const needsTextDebounce = 'mainText' in patch || 'subText' in patch
-  const switchingToPhoto = patch.sceneType === 'photo-scene' && config.sceneType !== 'photo-scene'
+  const switchingToStreet = patch.sceneType === 'photo-scene' && config.sceneType !== 'photo-scene'
+  const switchingToSignage = patch.sceneType === 'lobby' && config.sceneType !== 'lobby'
   Object.assign(config, patch)
 
   if (!engineRef.value) return
-  if (switchingToPhoto) {
-    const targetUrl = config.photoScene.photoDataUrl || STREET_SCENE_PRESETS[0].imageUrl
-    if (!config.photoScene.photoDataUrl) {
+  if (switchingToStreet) {
+    const isCurrentStreet = STREET_SCENE_PRESETS.some((s) => s.id === config.photoScene.streetSceneId)
+    if (!config.photoScene.photoDataUrl || (!isCurrentStreet && config.photoScene.streetSceneId)) {
       await handleSelectStreetScene(STREET_SCENE_PRESETS[0])
       return
     }
     try {
-      const ratio = await ensurePhotoSceneLoaded(targetUrl)
+      const ratio = await ensurePhotoSceneLoaded(config.photoScene.photoDataUrl)
+      if (ratio) config.photoScene.aspectRatio = ratio
+    } catch {
+      // ignore
+    }
+    engineRef.value.applyConfig(cloneConfig(), true)
+    return
+  }
+
+  if (switchingToSignage) {
+    const matchedSignage =
+      SIGNAGE_SCENE_PRESETS.find((s) => s.id === config.photoScene.streetSceneId) ??
+      SIGNAGE_SCENE_PRESETS.find((s) => s.id === config.signageSceneStyle)
+    if (!config.photoScene.photoDataUrl || config.photoScene.streetSceneId !== matchedSignage?.id) {
+      await handleSelectSignageScene(matchedSignage ?? SIGNAGE_SCENE_PRESETS[0])
+      return
+    }
+    try {
+      const ratio = await ensurePhotoSceneLoaded(config.photoScene.photoDataUrl)
       if (ratio) config.photoScene.aspectRatio = ratio
     } catch {
       // ignore
@@ -425,7 +479,8 @@ async function handleUploadPhotoScene(file: File) {
     })
     const { aspectRatio } = await engineRef.value.loadCustomPhotoScene(dataUrl)
     loadedPhotoSceneUrl = dataUrl
-    config.sceneType = 'photo-scene'
+    const keepSignageMode = config.sceneType === 'lobby'
+    config.sceneType = keepSignageMode ? 'lobby' : 'photo-scene'
     config.mountMode = 'wall'
     config.photoScene.streetSceneId = undefined
     config.photoScene.photoDataUrl = dataUrl
@@ -433,7 +488,11 @@ async function handleUploadPhotoScene(file: File) {
     config.photoScene.aspectRatio = aspectRatio
     engineRef.value.applyConfig(cloneConfig(), true)
     photoRegionVisible.value = true
-    showToast(`已导入现场实拍图「${file.name}」，请框选门头招牌安装区`)
+    showToast(
+      keepSignageMode
+        ? `已导入标识实拍图「${file.name}」，请框选标牌/标志安装区`
+        : `已导入现场实拍图「${file.name}」，请框选门头招牌安装区`
+    )
   } catch (err) {
     showToast(err instanceof Error ? err.message : '导入现场照片失败')
   }
@@ -898,6 +957,7 @@ async function handleImportSchemeFile(file: File) {
         @use-sample-logo-image="handleUseSampleLogoImage"
         @upload-photo-scene="handleUploadPhotoScene"
         @select-street-scene="handleSelectStreetScene"
+        @select-signage-scene="handleSelectSignageScene"
         @open-photo-region="photoRegionVisible = true"
         @upload-svg="handleUploadSvg"
         @upload-model="handleUploadModel"

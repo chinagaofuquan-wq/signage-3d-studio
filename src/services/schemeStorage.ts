@@ -53,8 +53,8 @@ export function buildSchemeSummaryLabels(config: SignageConfig): {
     const st = STOREFRONT_STYLES.find((s) => s.id === config.storefrontStyle)
     sceneLabel = st ? `3D · ${st.label}` : '3D 商业门头'
   } else if (config.sceneType === 'lobby') {
-    const sg = getSignageScenePresetById(config.signageSceneStyle)
-    sceneLabel = `标识场景 · ${sg.name}`
+    const sg = getSignageScenePresetById(config.photoScene.streetSceneId || config.signageSceneStyle)
+    sceneLabel = sg ? `标识实景 · ${sg.name}` : config.photoScene.fileName || '自定义标识实拍'
   } else if (config.sceneType === 'outdoor') {
     sceneLabel = '户外商业广场'
   }
@@ -103,7 +103,8 @@ export function normalizeLoadedConfig(raw: Partial<SignageConfig> | undefined): 
       ...(raw?.photoScene ?? {}),
       photoDataUrl:
         typeof raw?.photoScene?.photoDataUrl === 'string' &&
-        raw.photoScene.photoDataUrl.startsWith('/street-scenes/')
+        (raw.photoScene.photoDataUrl.startsWith('/street-scenes/') ||
+          raw.photoScene.photoDataUrl.startsWith('/signage-scenes/'))
           ? `${import.meta.env.BASE_URL}${raw.photoScene.photoDataUrl.slice(1)}`
           : raw?.photoScene?.photoDataUrl ?? base.photoScene.photoDataUrl
     },
