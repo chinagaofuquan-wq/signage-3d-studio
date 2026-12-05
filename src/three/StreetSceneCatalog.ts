@@ -3,6 +3,7 @@ export type StreetSceneGroupId =
   | 'dining'
   | 'mall-luxury'
   | 'beauty-clinic'
+  | 'lifestyle'
   | 'nightlife'
   | 'auto-tech'
   | 'street-landmark'
@@ -16,10 +17,11 @@ export const STREET_SCENE_GROUPS: StreetSceneGroup[] = [
   { id: 'all', label: '全部' },
   { id: 'dining', label: '餐饮烘焙' },
   { id: 'mall-luxury', label: '商场轻奢' },
-  { id: 'beauty-clinic', label: '美业医美' },
+  { id: 'beauty-clinic', label: '美业医疗' },
+  { id: 'lifestyle', label: '生活教培' },
   { id: 'nightlife', label: '酒吧夜街' },
   { id: 'auto-tech', label: '汽车展厅' },
-  { id: 'street-landmark', label: '酒店/写字楼/底商' }
+  { id: 'street-landmark', label: '酒店/园区/底商' }
 ]
 
 export interface StreetScenePreset {
@@ -49,7 +51,7 @@ export interface StreetScenePreset {
 const STREET_BASE = `${import.meta.env.BASE_URL}street-scenes/`
 
 export const STREET_SCENE_PRESETS: StreetScenePreset[] = [
-  // ================= 餐饮烘焙（6 套） =================
+  // ================= 餐饮烘焙（7 套） =================
   {
     id: 'street-cafe',
     group: 'dining',
@@ -182,8 +184,30 @@ export const STREET_SCENE_PRESETS: StreetScenePreset[] = [
     promptZh:
       '真实开放式商业广场步行街独栋茶咖快闪亭，奶油圆角空白门头、条纹遮阳棚、原木外带取餐窗与绿植墙人流街景'
   },
+  {
+    id: 'street-japanese',
+    group: 'dining',
+    name: '日式原木料亭居酒屋',
+    category: '日料居酒屋',
+    tag: '炭黑烧杉 · 暖帘灯笼',
+    description: '商业街区和风独栋日料/烧鸟/拉面馆门头，炭黑烧杉木空白招牌配三盏黄铜洗墙射灯、桧木格栅、素白麻布暖帘与双和纸灯笼。',
+    imageUrl: STREET_BASE + 'street-japanese.jpg',
+    aspectRatio: 16 / 9,
+    boxX: 0.5,
+    boxY: 0.232,
+    boxWidth: 0.38,
+    yawDeg: 0,
+    pitchDeg: 0,
+    rollDeg: 0,
+    nightDarken: 0.45,
+    recommendedTime: 'dusk',
+    promptEn:
+      'authentic Japanese izakaya and sushi restaurant storefront in an upscale modern commercial alley at golden dusk featuring a matte charcoal-black charred cedar blank signboard fascia lit by three minimal brass downlights, warm natural hinoki wood slats, blank cream linen noren half-curtain, twin glowing washi paper lanterns, frosted shoji sliding doors, and mossy basalt steps',
+    promptZh:
+      '真实商业街区和风日式料亭居酒屋门头，炭黑烧杉木空白大招牌配三盏黄铜射灯、温润桧木格栅、素白无字暖帘、双和纸灯笼与青枫翠竹石阶'
+  },
 
-  // ================= 商场轻奢（3 套） =================
+  // ================= 商场轻奢（4 套） =================
   {
     id: 'street-mall',
     group: 'mall-luxury',
@@ -250,8 +274,30 @@ export const STREET_SCENE_PRESETS: StreetScenePreset[] = [
     promptZh:
       '真实高端开放式商业广场独栋轻奢旗舰馆，超高体量干挂米白洞石立面、香槟金大落地橱窗与广场石材铺装'
   },
+  {
+    id: 'street-jewelry',
+    group: 'mall-luxury',
+    name: '高奢黑石珠宝腕表旗舰',
+    category: '珠宝腕表',
+    tag: '黑金石材 · 香槟金边',
+    description: 'SKP/恒隆级高奢商场室内珠宝腕表旗舰店，哑光黑金花大理石超大空白门头配极细香槟金收边、对称珠宝橱窗与暖琥珀大理石厅堂。',
+    imageUrl: STREET_BASE + 'street-jewelry.jpg',
+    aspectRatio: 16 / 9,
+    boxX: 0.5,
+    boxY: 0.29,
+    boxWidth: 0.5,
+    yawDeg: 0,
+    pitchDeg: 0,
+    rollDeg: 0,
+    nightDarken: 0.48,
+    recommendedTime: 'day',
+    promptEn:
+      'authentic ultra-luxury jewelry and fine watch boutique storefront inside an upscale modern shopping mall concourse featuring a monumental honed Nero Marquina dark black marble blank fascia framed in razor-thin brushed champagne-gold trim, flanking illuminated frameless glass display vitrines, warm amber-lit luxury salon interior, and polished marble mall floor',
+    promptZh:
+      '真实顶奢商场室内珠宝腕表旗舰店门头，哑光黑金花大理石超大空白招牌配香槟金极窄收边、对称内置珠宝展柜橱窗与暖光大理石奢华厅堂'
+  },
 
-  // ================= 美业医美（2 套） =================
+  // ================= 美业医疗（3 套） =================
   {
     id: 'street-salon',
     group: 'beauty-clinic',
@@ -295,6 +341,96 @@ export const STREET_SCENE_PRESETS: StreetScenePreset[] = [
       'authentic modern Chinese urban CBD aesthetic skincare clinic and boutique pharmacy storefront with wide clean matte pearl-white aluminum composite fascia trimmed in soft mint green, automatic glass doors, white marble reception counter, glowing product shelves, and pedestrians walking along the granite sidewalk',
     promptZh:
       '真实现代商务区临街医美护肤及精品药房门头，宽幅洁净珍珠白铝塑板配薄荷绿金属收边、大理石前台、背光陈列柜与城市街景行人'
+  },
+  {
+    id: 'street-dental',
+    group: 'beauty-clinic',
+    name: '高端口腔眼科医疗诊所',
+    category: '口腔医疗',
+    tag: '象牙圆角 · 橡木格栅',
+    description: '现代林荫大道高端口腔/眼科/健康管理中心临街门头，暖象牙白圆角铝板大门头配香槟金收边、浅橡木竖格栅与通透弧形石材前台。',
+    imageUrl: STREET_BASE + 'street-dental.jpg',
+    aspectRatio: 16 / 9,
+    boxX: 0.5,
+    boxY: 0.258,
+    boxWidth: 0.54,
+    yawDeg: 0,
+    pitchDeg: 0,
+    rollDeg: 0,
+    nightDarken: 0.7,
+    recommendedTime: 'day',
+    promptEn:
+      'authentic modern upscale dental clinic and medical center storefront along a bright tree-lined urban avenue featuring a wide smooth matte warm ivory-white rounded-corner aluminum composite blank fascia with slim champagne metallic trim, warm light oak vertical wood louvers, floor-to-ceiling clear glass revealing a curved white stone reception desk, and clean granite steps',
+    promptZh:
+      '真实现代林荫大道高端口腔眼科医疗诊所门头，宽幅暖象牙白圆角铝板空门头配香槟金边、浅橡木竖格栅、通透落地玻璃与弧形石材前台'
+  },
+
+  // ================= 生活教培（3 套） =================
+  {
+    id: 'street-pet',
+    group: 'lifestyle',
+    name: '网红宠物洗护生活馆',
+    category: '宠物生活',
+    tag: '鼠尾草绿 · 拱窗梧桐',
+    description: '梧桐老街治愈系宠物美容/猫咖/花艺生活馆，鼠尾草绿配奶油白圆角铝板空门头、双原木拱形玻璃橱窗透出陈列架与洗护美容区。',
+    imageUrl: STREET_BASE + 'street-pet.jpg',
+    aspectRatio: 16 / 9,
+    boxX: 0.506,
+    boxY: 0.268,
+    boxWidth: 0.5,
+    yawDeg: 0,
+    pitchDeg: 0,
+    rollDeg: 0,
+    nightDarken: 0.72,
+    recommendedTime: 'day',
+    promptEn:
+      'authentic trendy modern pet grooming salon and lifestyle boutique storefront on a sunlit tree-lined residential commercial street featuring a wide matte soft sage-green blank fascia framed in warm cream rounded trim, twin oak-framed arched glass windows revealing wooden display shelves and a grooming station, potted greenery, and pedestrians along the sidewalk',
+    promptZh:
+      '真实梧桐老街网红宠物洗护与生活馆门头，鼠尾草绿配奶油圆角空白招牌、双原木拱形大橱窗、室内货架洗护台与暖阳林荫街景'
+  },
+  {
+    id: 'street-fitness',
+    group: 'lifestyle',
+    name: '潮流健身房普拉提馆',
+    category: '健身普拉提',
+    tag: '哑黑铝板 · 线性灯带',
+    description: '现代都市潮流健身工作室/普拉提馆/格斗电竞临街门头，大尺度哑光炭黑铝单板配顶部隐藏暖白洗墙灯带、工业风水泥柱与通透器械区。',
+    imageUrl: STREET_BASE + 'street-fitness.jpg',
+    aspectRatio: 16 / 9,
+    boxX: 0.5,
+    boxY: 0.258,
+    boxWidth: 0.54,
+    yawDeg: 0,
+    pitchDeg: 0,
+    rollDeg: 0,
+    nightDarken: 0.38,
+    recommendedTime: 'night',
+    promptEn:
+      'authentic stylish modern boutique fitness gym and Pilates studio storefront at blue-hour dusk featuring a monumental matte obsidian-black brushed aluminum blank fascia crowned by a razor-thin warm-white concealed linear LED light strip, dark grey concrete pillars, black steel floor-to-ceiling clear glass revealing strength equipment and Pilates reformers inside, and dark granite steps',
+    promptZh:
+      '真实现代都市潮流健身房与普拉提馆暮色门头，超大哑光黑铝单板空招牌配顶部暖白线性洗墙灯带、水泥立柱、落地窗透出器械区与普拉提核心床'
+  },
+  {
+    id: 'street-edu',
+    group: 'lifestyle',
+    name: '现代教培艺术书店空间',
+    category: '教培书店',
+    tag: '灰蓝铝板 · 原木书墙',
+    description: '商业广场现代教育培训/艺术琴行/独立书店门头，宽幅莫兰迪灰蓝铝塑板空招牌配原木包边、整墙暖光书架、立式钢琴与阅读空间。',
+    imageUrl: STREET_BASE + 'street-edu.jpg',
+    aspectRatio: 16 / 9,
+    boxX: 0.49,
+    boxY: 0.215,
+    boxWidth: 0.56,
+    yawDeg: 0,
+    pitchDeg: 0,
+    rollDeg: 0,
+    nightDarken: 0.72,
+    recommendedTime: 'day',
+    promptEn:
+      'authentic modern upscale education center, music academy and independent bookstore storefront on a bright urban commercial plaza featuring a wide matte slate-navy blue aluminum composite blank fascia framed in warm natural oak trim, vertical oak wood louvers, floor-to-ceiling clear glass revealing full-height wooden bookshelves, ring pendant lights, study tables and an upright piano',
+    promptZh:
+      '真实现代商业广场教培中心、艺术琴行与书店门头，宽幅莫兰迪灰蓝铝板空白招牌配原木包边、落地窗透出整墙原木书架、环形吊灯与立式钢琴'
   },
 
   // ================= 酒吧夜街（2 套） =================
@@ -389,7 +525,7 @@ export const STREET_SCENE_PRESETS: StreetScenePreset[] = [
       '真实现代高端双工位汽车美容贴膜洗车店门头，宽幅深枪灰烤漆金属板空招牌、半开透明玻璃卷帘门透出六边形蜂窝洗车灯与灰色环氧地坪'
   },
 
-  // ================= 酒店/写字楼/沿街底商（5 套） =================
+  // ================= 酒店/园区/沿街底商（7 套） =================
   {
     id: 'street-hotel',
     group: 'street-landmark',
@@ -499,6 +635,50 @@ export const STREET_SCENE_PRESETS: StreetScenePreset[] = [
       'authentic wide three-bay Chinese ground-floor commercial retail storefront suitable for supermarket or chain flagship with an extra-wide continuous dark grey aluminum composite blank signboard fascia, central double glass doors flanked by large display windows, granite entrance steps, and tiled urban sidewalk',
     promptZh:
       '真实国内三开间超宽幅临街大底商实拍门头，通长深灰铝塑板空白大门头、宽阔玻璃双门与两侧大橱窗、花岗岩台阶与人行道'
+  },
+  {
+    id: 'street-realestate',
+    group: 'street-landmark',
+    name: '房产金融临街商务底商',
+    category: '房产金融',
+    tag: '海军蓝板 · 临街双间',
+    description: '城市主干道标准临街双开间商务门头（适配房产中介、金融理财、财税律所、连锁服务），深海军蓝无缝铝板配银边、发光空白橱窗挂架与洽谈办公内景。',
+    imageUrl: STREET_BASE + 'street-realestate.jpg',
+    aspectRatio: 16 / 9,
+    boxX: 0.5,
+    boxY: 0.316,
+    boxWidth: 0.56,
+    yawDeg: 0,
+    pitchDeg: 0,
+    rollDeg: 0,
+    nightDarken: 0.74,
+    recommendedTime: 'day',
+    promptEn:
+      'authentic modern two-bay Chinese urban avenue real estate brokerage and financial advisory retail storefront featuring a wide continuous matte deep corporate navy-blue aluminum composite blank fascia with slim silver top and bottom edge trim, central silver double glass doors flanked by symmetrical clear glass windows with blank illuminated acrylic display frames, bright white consultation desks inside, and wide grey granite steps',
+    promptZh:
+      '真实国内城市林荫主干道房产中介与金融商务临街双开间门头，深海军蓝无缝铝板空招牌配银色收边、透明玻璃双门与对称发光挂屏橱窗、白色办公洽谈内景'
+  },
+  {
+    id: 'street-industrial-park',
+    group: 'street-landmark',
+    name: '现代科创产业园大门楼',
+    category: '企业园区',
+    tag: '跨街门楼 · 深灰铝梁',
+    description: '现代高新科创产业园/大型企业工厂总部主入口跨街门楼，清水混凝土配银灰铝板双柱、超大深灰阳极氧化铝空白冠名横梁、门卫道闸与研发大楼背景。',
+    imageUrl: STREET_BASE + 'street-industrial-park.jpg',
+    aspectRatio: 16 / 9,
+    boxX: 0.494,
+    boxY: 0.33,
+    boxWidth: 0.48,
+    yawDeg: 0,
+    pitchDeg: 0,
+    rollDeg: 0,
+    nightDarken: 0.72,
+    recommendedTime: 'day',
+    promptEn:
+      'authentic grand modern Chinese high-tech industrial park and corporate manufacturing headquarters main entrance gatehouse arch on a clear sunny day featuring a monumental flat matte dark slate-grey anodized aluminum blank spanning fascia beam, architectural concrete and brushed silver aluminum piers, integrated glass guardhouse, automated stainless-steel barrier arms, landscaped boulevard, and modern glass R&D buildings behind',
+    promptZh:
+      '真实现代高新科创产业园及企业总部主入口跨街大门门楼，超大平整深灰铝单板空白冠名横梁、清水混凝土银铝立柱、玻璃门卫道闸与晴空现代研发厂区'
   }
 ]
 

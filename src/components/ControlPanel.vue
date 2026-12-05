@@ -1564,7 +1564,7 @@ onBeforeUnmount(() => {
               v-model="streetSearchQuery"
               type="text"
               class="street-search-input"
-              placeholder="搜索门头品类（如：火锅、商场、酒店、汽美、美发...）"
+              placeholder="搜索门头品类（如：日料、珠宝、口腔、宠物、健身、教培、房产、园区...）"
             />
             <div class="street-group-bar">
               <button
