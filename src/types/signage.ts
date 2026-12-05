@@ -1,5 +1,14 @@
 export type SceneEnvironmentType = 'storefront' | 'lobby' | 'outdoor' | 'photo-scene'
 
+export type SignageSceneStyleType =
+  | 'wayfinding-pylon'
+  | 'park-totem'
+  | 'mall-hanging'
+  | 'elevator-directory'
+  | 'corridor-blade'
+  | 'garage-signage'
+  | 'lobby-feature'
+
 export type StorefrontStyleType =
   | 'cafe'
   | 'chinese-dining'
@@ -88,6 +97,7 @@ export interface SignageConfig {
   mountMode: MountMode
   sceneType: SceneEnvironmentType
   storefrontStyle: StorefrontStyleType
+  signageSceneStyle: SignageSceneStyleType
   wallMaterial: WallMaterialType
   timeOfDay: TimeOfDay
   powerOn: boolean

@@ -1,5 +1,6 @@
 import type { SignageConfig } from '../types/signage'
 import { getStreetScenePresetById } from '../three/StreetSceneCatalog'
+import { getSignageScenePresetById } from '../three/SignageSceneCatalog'
 
 export type AiPhotoStyle =
   | 'architectural-photo'
@@ -250,6 +251,8 @@ export function generateAiRenderPrompts(
     config.sceneType === 'photo-scene'
       ? getStreetScenePresetById(config.photoScene.streetSceneId)
       : undefined
+  const activeSignageScene =
+    config.sceneType === 'lobby' ? getSignageScenePresetById(config.signageSceneStyle) : undefined
 
   const wallEn =
     config.sceneType !== 'outdoor' && config.sceneType !== 'photo-scene'
@@ -263,15 +266,19 @@ export function generateAiRenderPrompts(
   const sceneDescEn =
     config.sceneType === 'storefront'
       ? STOREFRONT_STYLE_EN[config.storefrontStyle]
-      : activeStreetScene
-        ? `${activeStreetScene.promptEn}; strictly preserve the photographed storefront architecture and street elements from the reference image while seamlessly blending the 3D signage shadows and light spill onto the fascia`
-        : SCENE_EN[config.sceneType]
+      : activeSignageScene
+        ? activeSignageScene.promptEn
+        : activeStreetScene
+          ? `${activeStreetScene.promptEn}; strictly preserve the photographed storefront architecture and street elements from the reference image while seamlessly blending the 3D signage shadows and light spill onto the fascia`
+          : SCENE_EN[config.sceneType]
   const sceneDescZh =
     config.sceneType === 'storefront'
       ? STOREFRONT_STYLE_ZH[config.storefrontStyle]
-      : activeStreetScene
-        ? `${activeStreetScene.promptZh}；严格保留参考底图中的真实街景建筑与周边元素，将 3D 发光字阴影与背打溢光自然融于真实门头之上`
-        : SCENE_ZH[config.sceneType]
+      : activeSignageScene
+        ? activeSignageScene.promptZh
+        : activeStreetScene
+          ? `${activeStreetScene.promptZh}；严格保留参考底图中的真实街景建筑与周边元素，将 3D 发光字阴影与背打溢光自然融于真实门头之上`
+          : SCENE_ZH[config.sceneType]
 
   const englishPrompt = [
     `Photorealistic commercial architectural photography transforming this 3D layout into a real-world photograph.`,

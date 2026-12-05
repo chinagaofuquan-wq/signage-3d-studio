@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type {
   PhotoSceneParams,
   SceneEnvironmentType,
+  SignageSceneStyleType,
   StorefrontStyleType,
   TimeOfDay,
   WallMaterialType
@@ -13,6 +14,7 @@ import {
   createWallPbrTextures
 } from './PbrTextures'
 import { buildStorefrontBusinessDetails } from './StorefrontPresets'
+import { buildSignageSceneEnvironment } from './SignageSceneCatalog'
 
 export interface BuiltEnvironment {
   group: THREE.Group
@@ -32,7 +34,7 @@ export interface BuiltEnvironment {
 /**
  * 精致商业景观树盆栽（真实弯曲木干 + 大量薄片自然叶片，告别多面体球简模）
  */
-function createArchitecturalPlanter(seed = 1): THREE.Group {
+export function createArchitecturalPlanter(seed = 1): THREE.Group {
   const g = new THREE.Group()
 
   // 水泥质感梯形收口花箱 + 金属压边
@@ -153,10 +155,11 @@ export function buildSceneEnvironment(
   wallType: WallMaterialType,
   photoTexture?: THREE.Texture | null,
   photoParams?: PhotoSceneParams,
-  storefrontStyle: StorefrontStyleType = 'cafe'
+  storefrontStyle: StorefrontStyleType = 'cafe',
+  signageSceneStyle: SignageSceneStyleType = 'wayfinding-pylon'
 ): BuiltEnvironment {
   if (sceneType === 'storefront') return buildStorefront(wallType, storefrontStyle)
-  if (sceneType === 'lobby') return buildLobby(wallType)
+  if (sceneType === 'lobby') return buildSignageSceneEnvironment(signageSceneStyle, wallType)
   if (sceneType === 'photo-scene') return buildPhotoScene(photoTexture ?? null, photoParams)
   return buildOutdoorPlaza()
 }
@@ -585,7 +588,7 @@ function buildStorefront(
   }
 }
 
-function buildLobby(wallType: WallMaterialType): BuiltEnvironment {
+export function buildLobbyEnvironment(wallType: WallMaterialType): BuiltEnvironment {
   const group = new THREE.Group()
   group.name = 'LobbyEnvironment'
   const interiorLights: THREE.Light[] = []

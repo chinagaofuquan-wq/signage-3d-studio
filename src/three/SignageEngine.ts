@@ -16,6 +16,7 @@ import {
   getLightingPalette,
   type BuiltEnvironment
 } from './EnvironmentBuilder'
+import { getSignageScenePresetById } from './SignageSceneCatalog'
 import { createPhysicalSkyHDRI } from './PhysicalSkyHDRI'
 
 export type CameraAnglePreset = 'front' | 'perspective' | 'closeup'
@@ -84,6 +85,7 @@ export class SignageEngine {
   private currentEnv: BuiltEnvironment | null = null
   private currentSceneType: SignageConfig['sceneType'] | null = null
   private currentStorefrontStyle: SignageConfig['storefrontStyle'] | null = null
+  private currentSignageSceneStyle: SignageConfig['signageSceneStyle'] | null = null
   private currentWallMaterial: SignageConfig['wallMaterial'] | null = null
   private lastSignageFingerprint = ''
   private signageGroup: THREE.Group | null = null
@@ -388,11 +390,15 @@ export class SignageEngine {
     this.lastConfig = { ...config }
     const sceneChanged = this.currentSceneType !== config.sceneType
     const styleChanged =
-      config.sceneType === 'storefront' && this.currentStorefrontStyle !== config.storefrontStyle
+      (config.sceneType === 'storefront' && this.currentStorefrontStyle !== config.storefrontStyle) ||
+      (config.sceneType === 'lobby' && this.currentSignageSceneStyle !== config.signageSceneStyle)
+    const signageSceneSwitched =
+      config.sceneType === 'lobby' && this.currentSignageSceneStyle !== config.signageSceneStyle
     if (sceneChanged || styleChanged || !this.currentEnv) {
       this.rebuildEnvironment(config)
       this.currentWallMaterial = config.wallMaterial
       this.currentStorefrontStyle = config.storefrontStyle
+      this.currentSignageSceneStyle = config.signageSceneStyle
     } else if (
       this.currentEnv.wallMaterialTarget &&
       this.currentWallMaterial !== config.wallMaterial
@@ -404,7 +410,12 @@ export class SignageEngine {
     this.applyLighting(config)
 
     const nextFingerprint = this.computeSignageFingerprint(config)
-    if (sceneChanged || !this.signageGroup || nextFingerprint !== this.lastSignageFingerprint) {
+    if (
+      sceneChanged ||
+      signageSceneSwitched ||
+      !this.signageGroup ||
+      nextFingerprint !== this.lastSignageFingerprint
+    ) {
       this.rebuildSignage(config)
       this.lastSignageFingerprint = nextFingerprint
     }
@@ -412,7 +423,7 @@ export class SignageEngine {
     // 实时同步标识无极缩放与实拍透视变换（免重建网格，60fps 丝滑无极缩放）
     this.applySignageTransform(config)
 
-    if (recenterCamera || sceneChanged) {
+    if (recenterCamera || sceneChanged || signageSceneSwitched) {
       this.setCameraAngle(
         config.sceneType === 'photo-scene' ? 'front' : 'perspective',
         config,
@@ -472,7 +483,14 @@ export class SignageEngine {
       return
     }
 
-    this.signageGroup.scale.setScalar(safeScale)
+    if (config.sceneType === 'lobby' && config.sourceMode !== 'pylon' && config.sourceMode !== 'model') {
+      const signagePreset = getSignageScenePresetById(config.signageSceneStyle)
+      const baseSpan = config.sourceMode === 'image-3d' ? config.image3d.widthMeters : 5.0
+      const fitRatio = Math.min(1.0, signagePreset.panelSpanMeters / Math.max(0.5, baseSpan))
+      this.signageGroup.scale.setScalar(Math.max(0.01, fitRatio * safeScale))
+    } else {
+      this.signageGroup.scale.setScalar(safeScale)
+    }
     if (
       config.sourceMode !== 'pylon' &&
       config.sourceMode !== 'model' &&
@@ -496,7 +514,8 @@ export class SignageEngine {
         ...config.photoScene,
         aspectRatio: this.customPhotoTexture ? this.customPhotoAspect : config.photoScene.aspectRatio
       },
-      config.storefrontStyle
+      config.storefrontStyle,
+      config.signageSceneStyle
     )
     this.scene.add(this.currentEnv.group)
   }
@@ -714,12 +733,29 @@ export class SignageEngine {
     }
 
     const isPylon = config.sourceMode === 'pylon' || config.sceneType === 'outdoor'
-    const focusY = isPylon ? 2.75 : config.sceneType === 'storefront' ? 4.05 : 3.2
+    const isSignageScene = config.sceneType === 'lobby' && !isPylon
+    const signagePreset = isSignageScene ? getSignageScenePresetById(config.signageSceneStyle) : null
+    const focusY = isPylon
+      ? 2.75
+      : config.sceneType === 'storefront'
+        ? 4.05
+        : signagePreset
+          ? signagePreset.focusY
+          : 3.2
 
-    const target = new THREE.Vector3(0, focusY, 0)
+    const targetX = signagePreset && this.currentEnv ? this.currentEnv.wallAnchor.x : 0
+    const target = new THREE.Vector3(targetX, focusY, 0)
     let pos: THREE.Vector3
 
-    if (preset === 'front') {
+    if (signagePreset) {
+      const tuple =
+        preset === 'front'
+          ? signagePreset.frontPos
+          : preset === 'closeup'
+            ? signagePreset.closeupPos
+            : signagePreset.perspectivePos
+      pos = new THREE.Vector3(tuple[0], tuple[1], tuple[2])
+    } else if (preset === 'front') {
       pos = new THREE.Vector3(0, focusY + (isPylon ? 0.15 : -0.35), isPylon ? 10.2 : 8.8)
     } else if (preset === 'closeup') {
       pos = new THREE.Vector3(2.2, focusY + (isPylon ? 0.35 : 0.65), isPylon ? 5.6 : 4.1)
@@ -770,6 +806,7 @@ export class SignageEngine {
       savedCfg.powerOn !== overrideConfig.powerOn ||
       savedCfg.sceneType !== overrideConfig.sceneType ||
       savedCfg.storefrontStyle !== overrideConfig.storefrontStyle ||
+      savedCfg.signageSceneStyle !== overrideConfig.signageSceneStyle ||
       savedCfg.wallMaterial !== overrideConfig.wallMaterial
 
     this.isOfflineRendering = true
@@ -779,8 +816,19 @@ export class SignageEngine {
       }
 
       const isPylon = overrideConfig.sourceMode === 'pylon' || overrideConfig.sceneType === 'outdoor'
-      const baseFocusY = isPylon ? 2.75 : overrideConfig.sceneType === 'storefront' ? 4.25 : 3.25
-      const target = new THREE.Vector3(0, baseFocusY + pose.heightOffset, 0)
+      const signagePreset =
+        overrideConfig.sceneType === 'lobby' && !isPylon
+          ? getSignageScenePresetById(overrideConfig.signageSceneStyle)
+          : null
+      const baseFocusY = isPylon
+        ? 2.75
+        : overrideConfig.sceneType === 'storefront'
+          ? 4.25
+          : signagePreset
+            ? signagePreset.focusY
+            : 3.25
+      const baseTargetX = signagePreset && this.currentEnv ? this.currentEnv.wallAnchor.x : 0
+      const target = new THREE.Vector3(baseTargetX, baseFocusY + pose.heightOffset, 0)
 
       const az = THREE.MathUtils.degToRad(pose.azimuthDeg)
       const el = THREE.MathUtils.degToRad(pose.elevationDeg)

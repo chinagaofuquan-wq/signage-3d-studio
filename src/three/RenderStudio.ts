@@ -40,10 +40,11 @@ const FINISH_LABEL: Record<SignageConfig['shellFinish'], string> = {
 
 import { STOREFRONT_STYLES } from './StorefrontPresets'
 import { getStreetScenePresetById } from './StreetSceneCatalog'
+import { getSignageScenePresetById } from './SignageSceneCatalog'
 
 const SCENE_LABEL: Record<SignageConfig['sceneType'], string> = {
   storefront: '商业门头实景',
-  lobby: '写字楼大堂形象墙',
+  lobby: '标识导视场景',
   outdoor: '户外商业广场',
   'photo-scene': '客户现场实拍上墙'
 }
@@ -128,13 +129,15 @@ function composeWithProposalFooter(
   const storefrontLabel =
     config.sceneType === 'storefront'
       ? STOREFRONT_STYLES.find((s) => s.id === config.storefrontStyle)?.label ?? '商业门头'
-      : config.sceneType === 'photo-scene'
-        ? activeStreetScene
-          ? `真实街景 · ${activeStreetScene.name}`
-          : config.photoScene.fileName
-            ? `现场实拍 · ${config.photoScene.fileName}`
-            : SCENE_LABEL['photo-scene']
-        : SCENE_LABEL[config.sceneType]
+      : config.sceneType === 'lobby'
+        ? `标识场景 · ${getSignageScenePresetById(config.signageSceneStyle).name}`
+        : config.sceneType === 'photo-scene'
+          ? activeStreetScene
+            ? `真实街景 · ${activeStreetScene.name}`
+            : config.photoScene.fileName
+              ? `现场实拍 · ${config.photoScene.fileName}`
+              : SCENE_LABEL['photo-scene']
+          : SCENE_LABEL[config.sceneType]
   const subLine = `${config.subText || 'SIGNAGE 3D VISUALIZATION'}  ·  ${storefrontLabel}${
     config.sceneType !== 'outdoor' && config.sceneType !== 'photo-scene'
       ? ` / ${WALL_LABEL[config.wallMaterial]}`

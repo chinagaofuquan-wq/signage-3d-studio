@@ -31,12 +31,19 @@ import type {
   ShellFinishType,
   SignageConfig,
   SignageCraftType,
+  SignageSceneStyleType,
   SignageSourceMode,
   StorefrontStyleType,
   TextLayerTransform,
   WallMaterialType
 } from '../types/signage'
 import { STOREFRONT_STYLES } from '../three/StorefrontPresets'
+import {
+  SIGNAGE_SCENE_GROUPS,
+  SIGNAGE_SCENE_PRESETS,
+  getSignageScenePresetById,
+  type SignageSceneGroupId
+} from '../three/SignageSceneCatalog'
 import {
   STREET_SCENE_GROUPS,
   STREET_SCENE_PRESETS,
@@ -118,7 +125,7 @@ const LED_PRESETS = [
 const SCENE_OPTIONS: Array<{ id: SceneEnvironmentType; label: string }> = [
   { id: 'photo-scene', label: '真实街景' },
   { id: 'storefront', label: '3D门头' },
-  { id: 'lobby', label: '大堂背景' },
+  { id: 'lobby', label: '标识场景' },
   { id: 'outdoor', label: '户外广场' }
 ]
 
@@ -252,6 +259,30 @@ function setFaceStyle(faceStyle: ImageFaceStyle) {
 
 function selectStorefrontStyle(storefrontStyle: StorefrontStyleType) {
   patch({ storefrontStyle })
+}
+
+// 标识场景库（标牌 / 标志 / 导视系统）分组与快捷切换
+const activeSignageGroup = ref<SignageSceneGroupId>('all')
+const activeSignageScene = computed(() =>
+  getSignageScenePresetById(props.config.signageSceneStyle)
+)
+const filteredSignageScenes = computed(() => {
+  if (activeSignageGroup.value === 'all') return SIGNAGE_SCENE_PRESETS
+  return SIGNAGE_SCENE_PRESETS.filter((item) => item.group === activeSignageGroup.value)
+})
+function getSignageGroupCount(groupId: SignageSceneGroupId): number {
+  if (groupId === 'all') return SIGNAGE_SCENE_PRESETS.length
+  return SIGNAGE_SCENE_PRESETS.filter((item) => item.group === groupId).length
+}
+function selectSignageSceneStyle(signageSceneStyle: SignageSceneStyleType) {
+  const preset = getSignageScenePresetById(signageSceneStyle)
+  patch({ signageSceneStyle, timeOfDay: preset.recommendedTime })
+}
+function cycleSignageScene(delta: 1 | -1) {
+  const list = SIGNAGE_SCENE_PRESETS
+  const idx = list.findIndex((item) => item.id === props.config.signageSceneStyle)
+  const nextIdx = idx < 0 ? 0 : (idx + delta + list.length) % list.length
+  selectSignageSceneStyle(list[nextIdx].id)
 }
 
 // 标识整体比例无极缩放：对数滑块（10% ~ 1000%，100% 居正中）+ 长按无上限连续缩放 + 手动输入任意百分比
@@ -498,6 +529,9 @@ const sceneSummary = computed(() => {
   if (props.config.sceneType === 'storefront') {
     const st = STOREFRONT_STYLES.find((s) => s.id === props.config.storefrontStyle)?.label
     return st ? `3D · ${st}` : '3D门头'
+  }
+  if (props.config.sceneType === 'lobby') {
+    return `标识 · ${activeSignageScene.value.category}`
   }
   return SCENE_OPTIONS.find((s) => s.id === props.config.sceneType)?.label ?? '实景环境'
 })
@@ -1753,7 +1787,83 @@ onBeforeUnmount(() => {
           </div>
         </template>
 
-        <div class="sub-label">门头 / 背景墙材质</div>
+        <!-- 标识场景专属：标牌、标志、导视系统实景库 -->
+        <template v-else-if="config.sceneType === 'lobby'">
+          <div class="street-header-row">
+            <span class="sub-label" style="margin: 0">
+              标识标牌与导视场景（{{ SIGNAGE_SCENE_PRESETS.length }} 套）
+            </span>
+            <div class="street-cycle-btns">
+              <button
+                type="button"
+                class="cycle-btn"
+                title="切换到上一套标识导视场景"
+                @click="cycleSignageScene(-1)"
+              >
+                <ChevronLeft :size="13" />
+              </button>
+              <button
+                type="button"
+                class="cycle-btn"
+                title="切换到下一套标识导视场景"
+                @click="cycleSignageScene(1)"
+              >
+                <ChevronRight :size="13" />
+              </button>
+            </div>
+          </div>
+
+          <div class="street-group-bar">
+            <button
+              v-for="g in SIGNAGE_SCENE_GROUPS"
+              :key="g.id"
+              type="button"
+              class="group-pill"
+              :class="{ active: activeSignageGroup === g.id }"
+              @click="activeSignageGroup = g.id"
+            >
+              {{ g.label }} ({{ getSignageGroupCount(g.id) }})
+            </button>
+          </div>
+
+          <div class="industry-grid">
+            <button
+              v-for="item in filteredSignageScenes"
+              :key="item.id"
+              type="button"
+              class="industry-card"
+              :class="{ active: config.signageSceneStyle === item.id }"
+              :title="item.description"
+              @click="selectSignageSceneStyle(item.id)"
+            >
+              <div class="ind-top">
+                <span class="ind-dot" :style="{ backgroundColor: item.accentHex }"></span>
+                <span class="ind-name">{{ item.name }}</span>
+              </div>
+              <span class="ind-tag">{{ item.tag }}</span>
+            </button>
+          </div>
+
+          <input
+            ref="photoSceneInputRef"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            class="hidden"
+            @change="handlePhotoSceneSelect"
+          />
+          <button
+            type="button"
+            class="street-jump-banner"
+            @click="photoSceneInputRef?.click()"
+          >
+            <span>有自己的真实标牌/导视/墙面现场照片？</span>
+            <strong>上传实拍上墙 →</strong>
+          </button>
+        </template>
+
+        <div class="sub-label">
+          {{ config.sceneType === 'lobby' ? '标牌底板 / 载体面板材质' : '门头 / 背景墙材质' }}
+        </div>
         <div class="wall-chips">
           <button
             v-for="w in WALL_OPTIONS"

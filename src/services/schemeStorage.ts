@@ -2,6 +2,7 @@ import type { SignageConfig } from '../types/signage'
 import { DEFAULT_SIGNAGE_CONFIG } from '../three/SignageBuilder'
 import { getStreetScenePresetById } from '../three/StreetSceneCatalog'
 import { STOREFRONT_STYLES } from '../three/StorefrontPresets'
+import { getSignageScenePresetById } from '../three/SignageSceneCatalog'
 
 export interface SavedCameraPose {
   position: [number, number, number]
@@ -52,7 +53,8 @@ export function buildSchemeSummaryLabels(config: SignageConfig): {
     const st = STOREFRONT_STYLES.find((s) => s.id === config.storefrontStyle)
     sceneLabel = st ? `3D · ${st.label}` : '3D 商业门头'
   } else if (config.sceneType === 'lobby') {
-    sceneLabel = '大堂形象墙'
+    const sg = getSignageScenePresetById(config.signageSceneStyle)
+    sceneLabel = `标识场景 · ${sg.name}`
   } else if (config.sceneType === 'outdoor') {
     sceneLabel = '户外商业广场'
   }
