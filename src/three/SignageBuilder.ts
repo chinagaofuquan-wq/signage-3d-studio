@@ -167,6 +167,7 @@ export const DEFAULT_SIGNAGE_CONFIG: SignageConfig = {
   sceneType: 'photo-scene',
   storefrontStyle: 'cafe',
   signageSceneStyle: 'signage-park-gate',
+  signageModel: 'none',
   wallMaterial: 'dark-slate',
   timeOfDay: 'night',
   powerOn: true,

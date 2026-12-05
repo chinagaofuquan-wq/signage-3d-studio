@@ -41,6 +41,7 @@ const FINISH_LABEL: Record<SignageConfig['shellFinish'], string> = {
 import { STOREFRONT_STYLES } from './StorefrontPresets'
 import { getStreetScenePresetById } from './StreetSceneCatalog'
 import { getSignageScenePresetById } from './SignageSceneCatalog'
+import { getSignageModelPresetById } from './SignageModels'
 
 const SCENE_LABEL: Record<SignageConfig['sceneType'], string> = {
   storefront: '商业门头实景',
@@ -130,15 +131,21 @@ function composeWithProposalFooter(
     config.sceneType === 'lobby'
       ? getSignageScenePresetById(config.photoScene.streetSceneId || config.signageSceneStyle)
       : undefined
+  const activeCarrierModel =
+    config.sceneType === 'lobby' && config.signageModel && config.signageModel !== 'none'
+      ? getSignageModelPresetById(config.signageModel)
+      : undefined
   const storefrontLabel =
     config.sceneType === 'storefront'
       ? STOREFRONT_STYLES.find((s) => s.id === config.storefrontStyle)?.label ?? '商业门头'
       : config.sceneType === 'lobby'
-        ? activeSignageScene
-          ? `标识实景 · ${activeSignageScene.name}`
-          : config.photoScene.fileName
-            ? `标识实拍 · ${config.photoScene.fileName}`
-            : SCENE_LABEL.lobby
+        ? `${
+            activeSignageScene
+              ? `标识实景 · ${activeSignageScene.name}`
+              : config.photoScene.fileName
+                ? `标识实拍 · ${config.photoScene.fileName}`
+                : SCENE_LABEL.lobby
+          }${activeCarrierModel ? ` / ${activeCarrierModel.name}` : ''}`
         : config.sceneType === 'photo-scene'
           ? activeStreetScene
             ? `真实街景 · ${activeStreetScene.name}`

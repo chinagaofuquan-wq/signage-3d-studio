@@ -10,6 +10,7 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { PhysicalCamera, WebGLPathTracer } from 'three-gpu-pathtracer'
 import type { SignageConfig, TimeOfDay } from '../types/signage'
 import { buildOutdoorPylon, buildVectorSignage } from './SignageBuilder'
+import { buildSignageCarrierModel, getSignageModelPresetById } from './SignageModels'
 import {
   applyWallPbrToMaterial,
   buildSceneEnvironment,
@@ -312,6 +313,7 @@ export class SignageEngine {
       config.sourceMode,
       config.mountMode,
       config.sceneType,
+      config.sceneType === 'lobby' ? config.signageModel : 'none',
       config.powerOn,
       config.mainText,
       config.subText,
@@ -461,17 +463,29 @@ export class SignageEngine {
       const anchorX = (ps.boxX - 0.5) * wallW
       const anchorY = (1 - ps.boxY) * wallH
 
-      this.signageGroup.position.set(anchorX, anchorY, 0.018)
+      const usingCarrierModel =
+        config.sceneType === 'lobby' &&
+        config.sourceMode !== 'pylon' &&
+        config.sourceMode !== 'model' &&
+        Boolean(config.signageModel && config.signageModel !== 'none')
+
+      // 按实拍框选宽度比例 × 用户无极缩放比例连续对齐招牌尺寸（取消上下限卡死）
+      const targetSpan = wallW * ps.boxWidth
+      const baseSpan = usingCarrierModel
+        ? getSignageModelPresetById(config.signageModel).baseSpanMeters
+        : config.sourceMode === 'image-3d'
+          ? config.image3d.widthMeters
+          : 5.0
+      const fitScale = Math.max(0.01, (targetSpan / Math.max(0.5, baseSpan)) * safeScale)
+
+      // 立体标识标牌模型自动向前留出立体安全景深，避免旋转透视角度时与背景照片墙穿模
+      const zOffset = usingCarrierModel ? Math.max(0.18, 0.52 * fitScale) : 0.018
+      this.signageGroup.position.set(anchorX, anchorY, zOffset)
       this.signageGroup.rotation.set(
         THREE.MathUtils.degToRad(ps.pitchDeg),
         THREE.MathUtils.degToRad(ps.yawDeg),
         THREE.MathUtils.degToRad(ps.rollDeg)
       )
-
-      // 按实拍框选宽度比例 × 用户无极缩放比例连续对齐招牌尺寸（取消上下限卡死）
-      const targetSpan = wallW * ps.boxWidth
-      const baseSpan = config.sourceMode === 'image-3d' ? config.image3d.widthMeters : 5.0
-      const fitScale = Math.max(0.01, (targetSpan / Math.max(0.5, baseSpan)) * safeScale)
       this.signageGroup.scale.setScalar(fitScale)
       return
     }
@@ -593,6 +607,13 @@ export class SignageEngine {
       } else {
         nextGroup.position.copy(this.currentEnv.groundAnchor)
       }
+    } else if (
+      config.sceneType === 'lobby' &&
+      config.signageModel &&
+      config.signageModel !== 'none'
+    ) {
+      nextGroup = buildSignageCarrierModel(config)
+      nextGroup.position.copy(this.currentEnv.wallAnchor)
     } else {
       nextGroup = buildVectorSignage(config, this.customLogoImage)
       if (config.mountMode === 'wall' && config.sceneType !== 'outdoor') {

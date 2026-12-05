@@ -1,6 +1,7 @@
 import type { SignageConfig } from '../types/signage'
 import { getStreetScenePresetById } from '../three/StreetSceneCatalog'
 import { getSignageScenePresetById } from '../three/SignageSceneCatalog'
+import { getSignageModelPresetById } from '../three/SignageModels'
 
 export type AiPhotoStyle =
   | 'architectural-photo'
@@ -223,21 +224,30 @@ export function generateAiRenderPrompts(
               subLabel ? `，下方英文副标为「${subLabel}」` : ''
             }，确保每个中英文笔画精准锐利、不错字不扭曲。`
 
+  const carrierModel =
+    config.sceneType === 'lobby' && config.signageModel && config.signageModel !== 'none'
+      ? getSignageModelPresetById(config.signageModel)
+      : null
+
   const signageDescEn = isPylon
     ? `A monumental freestanding modern architectural pylon wayfinding sign crafted in ${FINISH_EN[config.shellFinish]} with architectural metallic accents, glowing vertical LED light strips, and illuminated directory panels`
-    : `Custom ${CRAFT_EN[config.craft]} fabricated in ${FINISH_EN[config.shellFinish]} (${config.depthCm}cm letter depth, ${config.standoffCm}cm wall standoff)${
-        config.includeSideLightbox && config.sceneType === 'storefront'
-          ? ', paired with a round double-sided projecting illuminated blade lightbox sign on the left pillar'
-          : ''
-      }`
+    : carrierModel
+      ? `${carrierModel.promptEn}, fabricated in ${FINISH_EN[config.shellFinish]}`
+      : `Custom ${CRAFT_EN[config.craft]} fabricated in ${FINISH_EN[config.shellFinish]} (${config.depthCm}cm letter depth, ${config.standoffCm}cm wall standoff)${
+          config.includeSideLightbox && config.sceneType === 'storefront'
+            ? ', paired with a round double-sided projecting illuminated blade lightbox sign on the left pillar'
+            : ''
+        }`
 
   const signageDescZh = isPylon
     ? `大型现代户外落地式精神堡垒与发光导视立牌，主体采用${FINISH_ZH[config.shellFinish]}配金属装饰翼板、贯穿式竖向 LED 灯槽及发光楼层导视面板`
-    : `定制${CRAFT_ZH[config.craft]}，壳体采用${FINISH_ZH[config.shellFinish]}材质（字壳厚 ${config.depthCm}cm，离墙支脚 ${config.standoffCm}cm）${
-        config.includeSideLightbox && config.sceneType === 'storefront'
-          ? '，左侧墙柱搭配圆形双面发光侧招灯箱'
-          : ''
-      }`
+    : carrierModel
+      ? `${carrierModel.promptZh}，框架外壳采用${FINISH_ZH[config.shellFinish]}材质`
+      : `定制${CRAFT_ZH[config.craft]}，壳体采用${FINISH_ZH[config.shellFinish]}材质（字壳厚 ${config.depthCm}cm，离墙支脚 ${config.standoffCm}cm）${
+          config.includeSideLightbox && config.sceneType === 'storefront'
+            ? '，左侧墙柱搭配圆形双面发光侧招灯箱'
+            : ''
+        }`
 
   const powerEn = config.powerOn
     ? `The LED signage is switched ON, emitting realistic ${led.en} illumination (hex ${config.ledColor}) with natural light falloff, subtle halation, and soft physical bounce light onto surrounding textures.`

@@ -2,6 +2,17 @@ export type SceneEnvironmentType = 'storefront' | 'lobby' | 'outdoor' | 'photo-s
 
 export type SignageSceneStyleType = string
 
+export type SignageModelPresetId =
+  | 'none'
+  | 'totem-wayfinding'
+  | 'blade-round'
+  | 'blade-rect'
+  | 'hanging-sign'
+  | 'directory-wall'
+  | 'plaque-door'
+  | 'a-frame-stand'
+  | 'lawn-sign'
+
 export type StorefrontStyleType =
   | 'cafe'
   | 'chinese-dining'
@@ -91,6 +102,8 @@ export interface SignageConfig {
   sceneType: SceneEnvironmentType
   storefrontStyle: StorefrontStyleType
   signageSceneStyle: SignageSceneStyleType
+  /** 标识场景常用 3D 标牌/导视成品模型（'none' 表示纯立体字/SVG/图片上墙） */
+  signageModel: SignageModelPresetId
   wallMaterial: WallMaterialType
   timeOfDay: TimeOfDay
   powerOn: boolean

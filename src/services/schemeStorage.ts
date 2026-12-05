@@ -3,6 +3,7 @@ import { DEFAULT_SIGNAGE_CONFIG } from '../three/SignageBuilder'
 import { getStreetScenePresetById } from '../three/StreetSceneCatalog'
 import { STOREFRONT_STYLES } from '../three/StorefrontPresets'
 import { getSignageScenePresetById } from '../three/SignageSceneCatalog'
+import { getSignageModelPresetById } from '../three/SignageModels'
 
 export interface SavedCameraPose {
   position: [number, number, number]
@@ -59,12 +60,18 @@ export function buildSchemeSummaryLabels(config: SignageConfig): {
     sceneLabel = '户外商业广场'
   }
 
+  const carrierModel =
+    config.sceneType === 'lobby' && config.signageModel && config.signageModel !== 'none'
+      ? getSignageModelPresetById(config.signageModel)
+      : null
   const craftLabel =
     config.sourceMode === 'pylon'
       ? '户外精神堡垒'
       : config.sourceMode === 'model'
         ? '外部 3D 模型'
-        : CRAFT_LABELS[config.craft] || '发光字'
+        : carrierModel
+          ? carrierModel.name
+          : CRAFT_LABELS[config.craft] || '发光字'
 
   const brandLabel =
     config.sourceMode === 'svg'

@@ -31,6 +31,7 @@ import type {
   ShellFinishType,
   SignageConfig,
   SignageCraftType,
+  SignageModelPresetId,
   SignageSourceMode,
   StorefrontStyleType,
   TextLayerTransform,
@@ -43,6 +44,7 @@ import {
   type SignageSceneGroupId,
   type SignageScenePreset
 } from '../three/SignageSceneCatalog'
+import { SIGNAGE_MODEL_PRESETS, getSignageModelPresetById } from '../three/SignageModels'
 import {
   STREET_SCENE_GROUPS,
   STREET_SCENE_PRESETS,
@@ -259,6 +261,32 @@ function setFaceStyle(faceStyle: ImageFaceStyle) {
 
 function selectStorefrontStyle(storefrontStyle: StorefrontStyleType) {
   patch({ storefrontStyle })
+}
+
+function selectSignageModel(modelId: SignageModelPresetId) {
+  const model = getSignageModelPresetById(modelId)
+  patch({ signageModel: modelId })
+  if (model.defaultPlacement) {
+    patchPhoto({
+      boxX: model.defaultPlacement.boxX,
+      boxY: model.defaultPlacement.boxY,
+      boxWidth: model.defaultPlacement.boxWidth,
+      yawDeg: model.defaultPlacement.yawDeg,
+      pitchDeg: model.defaultPlacement.pitchDeg,
+      rollDeg: 0
+    })
+  } else {
+    // 切回纯标识上墙时恢复当前实景的默认招牌区定位
+    const scene = activeSignageScene.value
+    patchPhoto({
+      boxX: scene.boxX,
+      boxY: scene.boxY,
+      boxWidth: scene.boxWidth,
+      yawDeg: scene.yawDeg,
+      pitchDeg: scene.pitchDeg,
+      rollDeg: scene.rollDeg
+    })
+  }
 }
 
 // 标识整体比例无极缩放：对数滑块（10% ~ 1000%，100% 居正中）+ 长按无上限连续缩放 + 手动输入任意百分比
@@ -1713,6 +1741,28 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
+        <!-- 标识场景专属：常用 3D 标识标牌/导视模型库（直接叠加到当前实景上，支持缩放与透视旋转） -->
+        <div v-if="isSignagePhotoMode" class="signage-models-block">
+          <div class="sub-label">常用 3D 标识标牌模型（点击叠加到实景中）</div>
+          <div class="industry-grid">
+            <button
+              v-for="m in SIGNAGE_MODEL_PRESETS"
+              :key="m.id"
+              type="button"
+              class="industry-card"
+              :class="{ active: config.signageModel === m.id }"
+              :title="m.description"
+              @click="selectSignageModel(m.id)"
+            >
+              <div class="ind-top">
+                <span class="ind-dot" :style="{ backgroundColor: m.accentHex }"></span>
+                <span class="ind-name">{{ m.name }}</span>
+              </div>
+              <span class="ind-tag">{{ m.tag }}</span>
+            </button>
+          </div>
+        </div>
+
         <div class="sliders">
           <label class="slider-item">
             <div class="slider-head">
@@ -3122,6 +3172,14 @@ onBeforeUnmount(() => {
   color: var(--text-muted);
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.signage-models-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
 }
 
 .wall-chip {
