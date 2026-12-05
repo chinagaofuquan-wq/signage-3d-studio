@@ -365,7 +365,7 @@ export const STREET_SCENE_PRESETS: StreetScenePreset[] = [
       '真实现代林荫大道高端口腔眼科医疗诊所门头，宽幅暖象牙白圆角铝板空门头配香槟金边、浅橡木竖格栅、通透落地玻璃与弧形石材前台'
   },
 
-  // ================= 生活教培（3 套） =================
+  // ================= 生活教培（4 套） =================
   {
     id: 'street-pet',
     group: 'lifestyle',
@@ -432,8 +432,30 @@ export const STREET_SCENE_PRESETS: StreetScenePreset[] = [
     promptZh:
       '真实现代商业广场教培中心、艺术琴行与书店门头，宽幅莫兰迪灰蓝铝板空白招牌配原木包边、落地窗透出整墙原木书架、环形吊灯与立式钢琴'
   },
+  {
+    id: 'street-flower',
+    group: 'lifestyle',
+    name: '法式浪漫花店婚纱馆',
+    category: '花艺婚纱',
+    tag: '莫兰迪粉灰 · 复古花桶',
+    description: '上海法租界梧桐街区法式精品花店/婚纱礼服/香氛买手馆，莫兰迪干枯玫瑰粉灰古典雕线空门头配三盏复古黄铜鹅颈灯、黑框格子窗与门口鲜花铁桶。',
+    imageUrl: STREET_BASE + 'street-flower.jpg',
+    aspectRatio: 16 / 9,
+    boxX: 0.5,
+    boxY: 0.252,
+    boxWidth: 0.43,
+    yawDeg: 0,
+    pitchDeg: 0,
+    rollDeg: 0,
+    nightDarken: 0.68,
+    recommendedTime: 'dusk',
+    promptEn:
+      'authentic romantic French boutique flower shop and bridal atelier storefront on a sunlit tree-lined Shanghai avenue featuring a matte dusty-rose taupe classical molded blank signboard fascia lit by three antique-brass gooseneck sconces, cream limestone pilasters, matte black French-grid display windows revealing fresh roses and bridal gowns inside, zinc flower buckets and olive trees on the sidewalk',
+    promptZh:
+      '真实法式梧桐街区精品花店与婚纱礼服馆门头，莫兰迪干枯玫瑰粉灰古典雕线空白门头配三盏黄铜鹅颈灯、黑框法式格子窗透出鲜花婚纱与街边鲜花桶'
+  },
 
-  // ================= 酒吧夜街（2 套） =================
+  // ================= 酒吧夜街（3 套） =================
   {
     id: 'street-bar',
     group: 'nightlife',
@@ -477,6 +499,28 @@ export const STREET_SCENE_PRESETS: StreetScenePreset[] = [
       'authentic urban brick-alley craft beer bistro and lounge bar storefront with dark weathered steel beams, wide matte black metal blank fascia, twin fluted glass windows, heavy black steel double doors, outdoor high-top bistro stools behind slim black steel railings, and warm alleyway sconces at blue hour',
     promptZh:
       '真实老城青砖工业风精酿小酒馆外摆街景，深灰哑光铁板空白门头、青砖钢架、双长虹玻璃窗与铁艺围栏高脚外摆座'
+  },
+  {
+    id: 'street-esports',
+    group: 'nightlife',
+    name: '赛博电竞台球夜街会所',
+    category: '电竞台球',
+    tag: '哑黑金属 · 冰蓝光带',
+    description: '蓝调夜色潮流商业街未来感电竞馆/台球俱乐部/KTV 会所门头，宽幅深炭黑拉丝金属空白大门头配上下赛博冰蓝线性灯带、落地窗透出电竞对战区与台球桌。',
+    imageUrl: STREET_BASE + 'street-esports.jpg',
+    aspectRatio: 16 / 9,
+    boxX: 0.502,
+    boxY: 0.278,
+    boxWidth: 0.58,
+    yawDeg: 0,
+    pitchDeg: 0,
+    rollDeg: 0,
+    nightDarken: 0.32,
+    recommendedTime: 'night',
+    promptEn:
+      'authentic futuristic cyberpunk-minimalist esports arena and luxury billiards KTV lounge storefront on an urban nightlife street at blue hour featuring a wide flat matte obsidian-charcoal brushed metal blank fascia framed top and bottom by razor-thin ice-blue cyan linear LED light strips, dark floor-to-ceiling glass curtain walls revealing cyan gaming stations and purple-lit billiard tables, and damp reflective stone steps',
+    promptZh:
+      '真实蓝调夜色潮流赛博电竞馆与台球会所门头，超宽深炭黑金属空白大门头配上下赛博冰蓝线性灯带、黑框落地玻璃透出电竞区台球桌与微湿石板台阶'
   },
 
   // ================= 汽车展厅（2 套） =================
@@ -525,7 +569,7 @@ export const STREET_SCENE_PRESETS: StreetScenePreset[] = [
       '真实现代高端双工位汽车美容贴膜洗车店门头，宽幅深枪灰烤漆金属板空招牌、半开透明玻璃卷帘门透出六边形蜂窝洗车灯与灰色环氧地坪'
   },
 
-  // ================= 酒店/园区/沿街底商（7 套） =================
+  // ================= 酒店/园区/沿街底商（8 套） =================
   {
     id: 'street-hotel',
     group: 'street-landmark',
@@ -657,6 +701,28 @@ export const STREET_SCENE_PRESETS: StreetScenePreset[] = [
       'authentic modern two-bay Chinese urban avenue real estate brokerage and financial advisory retail storefront featuring a wide continuous matte deep corporate navy-blue aluminum composite blank fascia with slim silver top and bottom edge trim, central silver double glass doors flanked by symmetrical clear glass windows with blank illuminated acrylic display frames, bright white consultation desks inside, and wide grey granite steps',
     promptZh:
       '真实国内城市林荫主干道房产中介与金融商务临街双开间门头，深海军蓝无缝铝板空招牌配银色收边、透明玻璃双门与对称发光挂屏橱窗、白色办公洽谈内景'
+  },
+  {
+    id: 'street-corner-finance',
+    group: 'street-landmark',
+    name: '十字街角独栋深蓝底商',
+    category: '街角旗舰',
+    tag: '钻石拐角 · 四挂屏橱窗',
+    description: '正对城市十字路口的黄金钻石拐角独栋商铺（适合银行支行、大型房产/保险机构、政务便民中心与连锁拐角旗舰店），整幅深蓝铝板门头配四幅空白发光挂屏。',
+    imageUrl: STREET_BASE + 'street-corner-finance.jpg',
+    aspectRatio: 16 / 9,
+    boxX: 0.502,
+    boxY: 0.299,
+    boxWidth: 0.56,
+    yawDeg: 0,
+    pitchDeg: 0,
+    rollDeg: 0,
+    nightDarken: 0.74,
+    recommendedTime: 'day',
+    promptEn:
+      'authentic prime urban corner commercial flagship retail storefront facing a sunlit tree-lined avenue intersection featuring a wide continuous matte deep navy-blue aluminum composite blank fascia with silver trim, central dark-framed glass double doors flanked by expansive glass windows with four illuminated blank frosted display frames, bright modern consultation office interior, and wide granite corner steps',
+    promptZh:
+      '真实城市林荫十字路口黄金拐角独栋深蓝底商门头，宽幅深海军蓝铝板空招牌、四幅空白发光橱窗挂架、明亮现代办公内景与双侧绿荫大道街景'
   },
   {
     id: 'street-industrial-park',
