@@ -1166,12 +1166,12 @@ async function handleDownloadAllZip() {
                 </div>
 
                 <label v-if="channel !== 'sd-webui'" class="cfg-field">
-                  <span>API Key（仅存本地浏览器）</span>
+                  <span>API Key（支持 Google AI Studio 官方密钥，仅存本地浏览器）</span>
                   <div class="key-input-wrap">
                     <input
                       v-model="settings.apiKey"
                       :type="showApiKey ? 'text' : 'password'"
-                      placeholder="粘贴 API Key 即可批量直连"
+                      placeholder="粘贴 AIzaSy... 官方密钥或中转站 Key"
                       @change="persistSettings"
                     />
                     <button type="button" class="eye-btn" @click="showApiKey = !showApiKey">
@@ -1179,6 +1179,16 @@ async function handleDownloadAllZip() {
                       <Eye v-else :size="14" />
                     </button>
                   </div>
+                </label>
+
+                <label v-if="channel !== 'sd-webui'" class="cfg-field">
+                  <span>本地代理端口（可选，留空自动识别系统代理）</span>
+                  <input
+                    v-model="settings.proxyUrl"
+                    type="text"
+                    placeholder="如 http://127.0.0.1:7890（默认留空即可）"
+                    @change="persistSettings"
+                  />
                 </label>
 
                 <label v-else class="cfg-field">

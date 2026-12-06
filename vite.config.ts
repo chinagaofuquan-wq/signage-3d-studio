@@ -2,7 +2,11 @@ import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
+import http from 'node:http'
+import https from 'node:https'
 import path from 'node:path'
+import tls from 'node:tls'
+import { execSync } from 'node:child_process'
 
 interface BridgeShotPayload {
   id: string
@@ -29,6 +33,158 @@ function parseDataUrl(dataUrl: string): { ext: string; buffer: Buffer } {
   const rawExt = match[1].toLowerCase()
   const ext = rawExt === 'jpeg' ? 'jpg' : rawExt
   return { ext, buffer: Buffer.from(match[2], 'base64') }
+}
+
+/**
+ * 读取标准系统代理配置（环境变量优先，其次在 Windows 下读取系统 Internet Settings 启用状态）
+ */
+function detectSystemHttpProxy(): string | null {
+  const envProxy =
+    process.env.HTTPS_PROXY ||
+    process.env.https_proxy ||
+    process.env.HTTP_PROXY ||
+    process.env.http_proxy ||
+    process.env.ALL_PROXY
+  if (envProxy && /^https?:\/\//i.test(envProxy.trim())) {
+    return envProxy.trim()
+  }
+  if (process.platform === 'win32') {
+    try {
+      const out = execSync(
+        'reg query "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings" /v ProxyEnable & reg query "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings" /v ProxyServer',
+        { encoding: 'utf-8', timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] }
+      )
+      const enabled = /ProxyEnable\s+REG_DWORD\s+0x1\b/i.test(out)
+      const m = out.match(/ProxyServer\s+REG_SZ\s+([^\r\n]+)/i)
+      if (enabled && m?.[1]) {
+        const raw = m[1].trim()
+        const httpsPart = raw
+          .split(';')
+          .map((s) => s.trim())
+          .find((s) => s.startsWith('https=') || s.startsWith('http=') || !s.includes('='))
+        if (httpsPart) {
+          const hostPort = httpsPart.includes('=') ? httpsPart.split('=')[1] : httpsPart
+          if (hostPort && !hostPort.startsWith('socks')) {
+            return /^https?:\/\//i.test(hostPort) ? hostPort : `http://${hostPort}`
+          }
+        }
+      }
+    } catch {
+      // 未启用系统代理时静默回退直连
+    }
+  }
+  return null
+}
+
+/**
+ * 服务端代理转发外部 AI 接口请求（彻底解决浏览器 CORS 跨域拦截，并自动支持本地 HTTP/HTTPS 系统代理隧道）
+ */
+function forwardUpstreamRequest(opts: {
+  targetUrl: string
+  method: string
+  headers: Record<string, string>
+  body?: Buffer
+  proxyUrl?: string | null
+  timeoutMs?: number
+}): Promise<{ status: number; headers: Record<string, string>; body: Buffer }> {
+  return new Promise((resolve, reject) => {
+    const target = new URL(opts.targetUrl)
+    const isHttps = target.protocol === 'https:'
+    const targetPort = Number(target.port) || (isHttps ? 443 : 80)
+    const timeoutMs = opts.timeoutMs ?? 120000
+    const isLocalTarget =
+      target.hostname === '127.0.0.1' || target.hostname === 'localhost'
+    const activeProxy = !isLocalTarget ? opts.proxyUrl || detectSystemHttpProxy() : null
+
+    const reqHeaders: Record<string, string | number> = { ...opts.headers }
+    if (opts.body) {
+      reqHeaders['Content-Length'] = opts.body.length
+    }
+
+    const handleIncoming = (res: http.IncomingMessage) => {
+      const chunks: Buffer[] = []
+      res.on('data', (c: Buffer | string) => chunks.push(typeof c === 'string' ? Buffer.from(c) : c))
+      res.on('end', () => {
+        const outHeaders: Record<string, string> = {}
+        for (const [k, v] of Object.entries(res.headers)) {
+          if (typeof v === 'string') outHeaders[k] = v
+        }
+        resolve({
+          status: res.statusCode ?? 502,
+          headers: outHeaders,
+          body: Buffer.concat(chunks)
+        })
+      })
+      res.on('error', reject)
+    }
+
+    if (activeProxy && isHttps) {
+      let proxy: URL
+      try {
+        proxy = new URL(activeProxy)
+      } catch {
+        reject(new Error(`无效的本地代理地址：${activeProxy}`))
+        return
+      }
+      const connectReq = http.request({
+        host: proxy.hostname,
+        port: Number(proxy.port) || 8080,
+        method: 'CONNECT',
+        path: `${target.hostname}:${targetPort}`,
+        timeout: 15000
+      })
+      connectReq.on('connect', (res, socket) => {
+        if (res.statusCode !== 200) {
+          socket.destroy()
+          reject(new Error(`本地代理 CONNECT 隧道握手失败（HTTP ${res.statusCode}）`))
+          return
+        }
+        const tlsSocket = tls.connect({
+          socket,
+          servername: target.hostname
+        })
+        const upReq = https.request(
+          {
+            hostname: target.hostname,
+            port: targetPort,
+            path: target.pathname + target.search,
+            method: opts.method,
+            headers: reqHeaders,
+            createConnection: () => tlsSocket,
+            timeout: timeoutMs
+          },
+          handleIncoming
+        )
+        upReq.on('timeout', () => upReq.destroy(new Error('请求上游 AI 模型超时')))
+        upReq.on('error', reject)
+        if (opts.body) upReq.write(opts.body)
+        upReq.end()
+      })
+      connectReq.on('timeout', () =>
+        connectReq.destroy(new Error(`连接本地代理超时（${activeProxy}）`))
+      )
+      connectReq.on('error', reject)
+      connectReq.end()
+      return
+    }
+
+    const mod = isHttps ? https : http
+    const upReq = mod.request(
+      {
+        hostname: target.hostname,
+        port: targetPort,
+        path: target.pathname + target.search,
+        method: opts.method,
+        headers: reqHeaders,
+        timeout: timeoutMs
+      },
+      handleIncoming
+    )
+    upReq.on('timeout', () => upReq.destroy(new Error(`直连 ${target.hostname} 超时`)))
+    upReq.on('error', reject)
+    if (opts.body) upReq.write(opts.body)
+    upReq.end()
+  })
 }
 
 function aiBridgePlugin(): Plugin {
@@ -130,6 +286,62 @@ function aiBridgePlugin(): Plugin {
       }
     },
     configureServer(server) {
+      // 0. 外部 AI 模型同源服务端转发接口（消除浏览器 CORS 拦截 + 自动走 Windows 系统代理）
+      server.middlewares.use('/api/ai-proxy', async (req, res, next) => {
+        if (req.method !== 'POST') return next()
+        try {
+          const raw = await readJsonBody(req)
+          const payload = JSON.parse(raw) as {
+            targetUrl: string
+            method?: string
+            headers?: Record<string, string>
+            body?: unknown
+            bodyBase64?: string
+            proxyUrl?: string
+          }
+          if (!payload.targetUrl || !/^https?:\/\//i.test(payload.targetUrl)) {
+            res.statusCode = 400
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ ok: false, error: '无效的目标接口 URL' }))
+            return
+          }
+          const outBody = payload.bodyBase64
+            ? Buffer.from(payload.bodyBase64, 'base64')
+            : payload.body !== undefined
+              ? Buffer.from(
+                  typeof payload.body === 'string' ? payload.body : JSON.stringify(payload.body),
+                  'utf-8'
+                )
+              : undefined
+          const upstream = await forwardUpstreamRequest({
+            targetUrl: payload.targetUrl,
+            method: payload.method || 'POST',
+            headers: payload.headers || {},
+            body: outBody,
+            proxyUrl: payload.proxyUrl?.trim() || null
+          })
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json')
+          res.end(
+            JSON.stringify({
+              ok: true,
+              status: upstream.status,
+              text: upstream.body.toString('utf-8')
+            })
+          )
+        } catch (err) {
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json')
+          res.end(
+            JSON.stringify({
+              ok: false,
+              networkError: true,
+              error: err instanceof Error ? err.message : '转发请求失败'
+            })
+          )
+        }
+      })
+
       // 1. 单图提交接口
       server.middlewares.use('/api/ai-bridge/submit', async (req, res, next) => {
         if (req.method !== 'POST') return next()
