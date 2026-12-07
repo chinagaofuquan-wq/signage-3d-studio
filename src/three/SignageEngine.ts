@@ -38,6 +38,16 @@ export interface CameraStateSnapshot {
   target: THREE.Vector3
 }
 
+export interface ShowcaseSceneMetrics {
+  isPhotoMode: boolean
+  photoWallWidth: number
+  photoWallHeight: number
+  coverDist: number
+  fovDeg: number
+  signCenter: THREE.Vector3
+  signSize: THREE.Vector3
+}
+
 export interface PathTracingStatus {
   mode: RenderEngineMode
   samples: number
@@ -98,6 +108,16 @@ export class SignageEngine {
   private clock = new THREE.Clock()
   private rafId = 0
   private resizeObserver: ResizeObserver
+
+  private videoSessionBackup: {
+    origW: number
+    origH: number
+    origPixelRatio: number
+    origAspect: number
+    prevMode: RenderEngineMode
+    savedCamera: CameraStateSnapshot
+    savedConfig: SignageConfig
+  } | null = null
 
   constructor(
     container: HTMLElement,
@@ -950,6 +970,298 @@ export class SignageEngine {
       }
       this.emitStatus(false)
     }
+  }
+
+  /**
+   * 获取当前场景与 3D 标识包围盒尺寸，用于自动运镜智能构图与防穿帮边界计算
+   */
+  getShowcaseSceneMetrics(config: SignageConfig, targetAspect = 16 / 9): ShowcaseSceneMetrics {
+    const isPhotoMode =
+      (config.sceneType === 'photo-scene' || config.sceneType === 'lobby') &&
+      Boolean(this.currentEnv?.photoWallSize)
+    const wallW = this.currentEnv?.photoWallSize?.width ?? 16
+    const wallH = this.currentEnv?.photoWallSize?.height ?? 9
+    const halfFov = THREE.MathUtils.degToRad(this.camera.fov / 2)
+    const tanHalfFov = Math.tan(halfFov)
+    const fitH = wallH / 2 / tanHalfFov
+    const fitW = wallW / 2 / (tanHalfFov * Math.max(0.5, targetAspect))
+    const coverDist = Math.min(fitH, fitW) * 0.985
+
+    const signCenter = new THREE.Vector3()
+    const signSize = new THREE.Vector3(3.6, 1.1, 0.25)
+
+    if (this.signageGroup) {
+      this.signageGroup.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(this.signageGroup)
+      if (!box.isEmpty()) {
+        box.getCenter(signCenter)
+        box.getSize(signSize)
+      }
+    }
+
+    if (signSize.lengthSq() < 0.001) {
+      if (isPhotoMode) {
+        signCenter.set(
+          (config.photoScene.boxX - 0.5) * wallW,
+          (1 - config.photoScene.boxY) * wallH,
+          0.05
+        )
+      } else {
+        const isPylon = config.sourceMode === 'pylon' || config.sceneType === 'outdoor'
+        signCenter.set(0, isPylon ? 2.75 : config.sceneType === 'storefront' ? 4.05 : 3.2, 0)
+      }
+    }
+
+    return {
+      isPhotoMode,
+      photoWallWidth: wallW,
+      photoWallHeight: wallH,
+      coverDist,
+      fovDeg: this.camera.fov,
+      signCenter,
+      signSize
+    }
+  }
+
+  /**
+   * 开启固定分辨率 60fps 电影运镜录制会话（单次分配帧缓冲，避免逐帧 resize 掉帧）
+   */
+  beginVideoRecordingSession(
+    width: number,
+    height: number,
+    baseConfig: SignageConfig,
+    forcePowerOnMesh = false
+  ): void {
+    if (this.videoSessionBackup) {
+      this.endVideoRecordingSession()
+    }
+
+    const origW = Math.max(1, this.container.clientWidth)
+    const origH = Math.max(1, this.container.clientHeight)
+    const origPixelRatio = this.renderer.getPixelRatio()
+    const origAspect = this.camera.aspect
+    const prevMode = this.renderMode
+    const savedCamera = this.getCameraState()
+    const savedConfig: SignageConfig = {
+      ...baseConfig,
+      mainTextTransform: { ...baseConfig.mainTextTransform },
+      subTextTransform: { ...baseConfig.subTextTransform },
+      image3d: { ...baseConfig.image3d },
+      photoScene: { ...baseConfig.photoScene }
+    }
+
+    this.videoSessionBackup = {
+      origW,
+      origH,
+      origPixelRatio,
+      origAspect,
+      prevMode,
+      savedCamera,
+      savedConfig
+    }
+
+    this.isOfflineRendering = true
+    this.cameraAnim = null
+    this.renderMode = 'realtime'
+
+    if (forcePowerOnMesh && !baseConfig.powerOn) {
+      this.applyConfig({ ...savedConfig, powerOn: true }, false)
+    } else {
+      this.applyModeSpecificVisibility()
+    }
+
+    this.renderer.setPixelRatio(1)
+    this.renderer.setSize(width, height, false)
+    this.composer.setSize(width, height)
+    this.bloomPass.setSize(width, height)
+    this.camera.aspect = width / height
+    this.camera.updateProjectionMatrix()
+  }
+
+  /**
+   * 渲染单帧自动运镜画面（支持连续平滑日→昏→夜光影渐变与 LED 无极调光亮灯）
+   */
+  renderVideoRecordingFrame(
+    cameraPos: THREE.Vector3,
+    cameraTarget: THREE.Vector3,
+    dayNightPhase: number | null,
+    ledDimmer: number | null,
+    baseConfig: SignageConfig
+  ): HTMLCanvasElement {
+    this.camera.position.copy(cameraPos)
+    this.controls.target.copy(cameraTarget)
+    this.camera.lookAt(cameraTarget)
+    this.camera.focusDistance = cameraPos.distanceTo(cameraTarget)
+    this.camera.updateMatrixWorld(true)
+
+    if (dayNightPhase !== null) {
+      this.applyContinuousDayNightMix(dayNightPhase, ledDimmer ?? 1, baseConfig)
+    } else if (ledDimmer !== null) {
+      this.applySignageLedDimmer(ledDimmer)
+    }
+
+    this.composer.render()
+    return this.renderer.domElement
+  }
+
+  /**
+   * 结束录制会话并无损还原窗口尺寸、渲染模式、材质亮度与相机视角
+   */
+  endVideoRecordingSession(): void {
+    const backup = this.videoSessionBackup
+    if (!backup) return
+    this.videoSessionBackup = null
+
+    this.renderer.setPixelRatio(backup.origPixelRatio)
+    this.renderer.setSize(backup.origW, backup.origH, false)
+    this.composer.setSize(backup.origW, backup.origH)
+    this.bloomPass.setSize(backup.origW, backup.origH)
+    this.camera.aspect = backup.origAspect
+    this.camera.updateProjectionMatrix()
+
+    // 强制恢复原始材质与灯光状态
+    this.lastSignageFingerprint = ''
+    this.activeTimeOfDay = null
+    this.applyConfig(backup.savedConfig, false)
+    this.restoreCameraState(backup.savedCamera)
+
+    this.renderMode = backup.prevMode
+    this.isOfflineRendering = false
+    this.applyModeSpecificVisibility()
+
+    if (backup.prevMode === 'pathtracing') {
+      this.ptNeedsSceneSync = true
+    } else {
+      this.composer.render()
+    }
+    this.emitStatus(false)
+  }
+
+  /**
+   * 连续插值日间 (0) → 黄昏 (0.5) → 夜景 (1.0) 全局光照与实景门头夜色压暗
+   */
+  private applyContinuousDayNightMix(
+    phaseRaw: number,
+    ledDimmerRaw: number,
+    config: SignageConfig
+  ): void {
+    const phase = THREE.MathUtils.clamp(phaseRaw, 0, 1)
+    const ledDimmer = THREE.MathUtils.clamp(ledDimmerRaw, 0, 1)
+
+    const pDay = getLightingPalette('day')
+    const pDusk = getLightingPalette('dusk')
+    const pNight = getLightingPalette('night')
+
+    const fromP = phase < 0.5 ? pDay : pDusk
+    const toP = phase < 0.5 ? pDusk : pNight
+    const segT = phase < 0.5 ? phase * 2 : (phase - 0.5) * 2
+    const t = segT * segT * (3 - 2 * segT)
+
+    // 切换最接近阶段的天空 HDRI 反射贴图，同时连续插值强度消除跳变
+    const targetSky: TimeOfDay = phase < 0.32 ? 'day' : phase < 0.72 ? 'dusk' : 'night'
+    if (this.activeTimeOfDay !== targetSky) {
+      const hdri = this.getSkyHdri(targetSky)
+      this.scene.environment = hdri
+      this.scene.background = hdri
+      this.activeTimeOfDay = targetSky
+    }
+
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(fromP.envIntensity, toP.envIntensity, t)
+    this.scene.backgroundIntensity = THREE.MathUtils.lerp(fromP.bgIntensity, toP.bgIntensity, t)
+
+    this.hemiLight.intensity = THREE.MathUtils.lerp(fromP.hemiIntensity, toP.hemiIntensity, t)
+    this.hemiLight.color.set(fromP.hemiSky).lerp(new THREE.Color(toP.hemiSky), t)
+    this.hemiLight.groundColor.set(fromP.hemiGround).lerp(new THREE.Color(toP.hemiGround), t)
+
+    this.dirLight.intensity = THREE.MathUtils.lerp(fromP.dirIntensity, toP.dirIntensity, t)
+    this.dirLight.color.set(fromP.dirColor).lerp(new THREE.Color(toP.dirColor), t)
+    this.dirLight.position.lerpVectors(fromP.dirPos, toP.dirPos, t)
+
+    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(fromP.exposure, toP.exposure, t)
+    const baseBloom = THREE.MathUtils.lerp(fromP.bloomStrength, toP.bloomStrength, t)
+    this.bloomPass.strength = baseBloom * THREE.MathUtils.lerp(0.22, 1.0, ledDimmer)
+    this.bloomPass.threshold = THREE.MathUtils.lerp(fromP.bloomThreshold, toP.bloomThreshold, t)
+
+    const interiorMult = THREE.MathUtils.lerp(fromP.interiorMult, toP.interiorMult, t)
+    const scallopOp = THREE.MathUtils.lerp(fromP.scallopOpacity, toP.scallopOpacity, t)
+
+    if (this.currentEnv) {
+      for (const light of this.currentEnv.interiorLights) {
+        if (light instanceof THREE.PointLight) {
+          light.intensity = 12 * interiorMult
+        } else if (light instanceof THREE.SpotLight) {
+          light.intensity = 8.5 * interiorMult
+        }
+      }
+      for (const item of this.currentEnv.nightOnlyEmissives) {
+        item.mat.emissiveIntensity = item.base * interiorMult
+      }
+      if (this.currentEnv.scallopMat) {
+        this.currentEnv.scallopMat.opacity = scallopOp
+      }
+      if (this.currentEnv.photoWallMat) {
+        const darken = config.photoScene.nightDarken
+        const duskFactor = 1 - darken * 0.48
+        const nightFactor = Math.max(0.14, 1 - darken * 0.82)
+
+        const dayCol = new THREE.Color(1, 1, 1)
+        const duskCol = new THREE.Color(duskFactor * 0.96, duskFactor * 0.88, duskFactor * 0.92)
+        const nightCol = new THREE.Color(nightFactor * 0.76, nightFactor * 0.84, nightFactor * 1.05)
+
+        const dayEm = new THREE.Color(1, 1, 1)
+        const duskEm = new THREE.Color(0.85, 0.72, 0.76)
+        const nightEm = new THREE.Color(0.45, 0.56, 0.78)
+
+        const wallCol = phase < 0.5 ? dayCol.lerp(duskCol, t) : duskCol.lerp(nightCol, t)
+        const wallEm = phase < 0.5 ? dayEm.lerp(duskEm, t) : duskEm.lerp(nightEm, t)
+        const wallEmInt =
+          phase < 0.5
+            ? THREE.MathUtils.lerp(0.52, 0.34 * duskFactor, t)
+            : THREE.MathUtils.lerp(0.34 * duskFactor, 0.24 * nightFactor, t)
+
+        this.currentEnv.photoWallMat.color.copy(wallCol)
+        this.currentEnv.photoWallMat.emissive.copy(wallEm)
+        this.currentEnv.photoWallMat.emissiveIntensity = wallEmInt
+      }
+    }
+
+    this.applySignageLedDimmer(ledDimmer)
+  }
+
+  private applySignageLedDimmer(dimmerRaw: number): void {
+    if (!this.signageGroup) return
+    const dimmer = THREE.MathUtils.clamp(dimmerRaw, 0, 1)
+    this.signageGroup.traverse((obj) => {
+      if (obj instanceof THREE.PointLight) {
+        if (obj.userData._origVideoIntensity === undefined) {
+          obj.userData._origVideoIntensity = obj.intensity
+        }
+        obj.intensity = (obj.userData._origVideoIntensity as number) * dimmer
+      } else if (obj instanceof THREE.Mesh) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+        for (const m of mats) {
+          if (!m) continue
+          if (m instanceof THREE.MeshStandardMaterial && (m.userData.isSignageLed || m.emissiveIntensity > 0)) {
+            if (m.userData._origVideoEmissive === undefined) {
+              m.userData._origVideoEmissive = m.emissiveIntensity
+              m.userData._origVideoColor = m.color.clone()
+            }
+            const origEm = m.userData._origVideoEmissive as number
+            const origCol = m.userData._origVideoColor as THREE.Color
+            m.emissiveIntensity = origEm * dimmer
+            if (m.userData.isSignageLed) {
+              const unlitAcrylic = origCol.clone().lerp(new THREE.Color('#dfe4ec'), 0.65)
+              m.color.copy(unlitAcrylic).lerp(origCol, dimmer)
+            }
+          } else if (m instanceof THREE.MeshBasicMaterial && obj.userData.rasterOnly) {
+            if (m.userData._origVideoOpacity === undefined) {
+              m.userData._origVideoOpacity = m.opacity
+            }
+            m.opacity = (m.userData._origVideoOpacity as number) * dimmer
+          }
+        }
+      }
+    })
   }
 
   private handleResize(): void {

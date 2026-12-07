@@ -16,6 +16,7 @@ import {
   Play,
   RotateCcw,
   Wand2,
+  Video,
   Save,
   FolderOpen
 } from 'lucide-vue-next'
@@ -40,6 +41,7 @@ import {
 import ControlPanel from './components/ControlPanel.vue'
 import RenderStudioModal from './components/RenderStudioModal.vue'
 import AiRenderModal from './components/AiRenderModal.vue'
+import VideoRecorderModal from './components/VideoRecorderModal.vue'
 import PhotoRegionModal from './components/PhotoRegionModal.vue'
 import SchemeManagerModal from './components/SchemeManagerModal.vue'
 import {
@@ -71,6 +73,7 @@ const config = reactive<SignageConfig>({
 const panelOpen = ref(true)
 const renderStudioVisible = ref(false)
 const aiRenderVisible = ref(false)
+const videoRecorderVisible = ref(false)
 const photoRegionVisible = ref(false)
 const schemeModalVisible = ref(false)
 const savedSchemes = ref<SavedSignageSchemeMeta[]>([])
@@ -848,6 +851,15 @@ async function handleImportSchemeFile(file: File) {
           <span>方案库{{ savedSchemes.length ? ` (${savedSchemes.length})` : '' }}</span>
         </button>
 
+        <button
+          class="pill-btn video-rec-btn"
+          @click="videoRecorderVisible = true"
+          title="一键自动平滑运镜、日夜亮灯渐变并导出 60fps 高清视频素材"
+        >
+          <Video :size="14" />
+          <span>自动运镜录制</span>
+        </button>
+
         <button class="pill-btn ai-btn" @click="aiRenderVisible = true" title="自动生成提示词并调用 AI 实景重绘">
           <Wand2 :size="14" />
           <span>AI 实景渲染</span>
@@ -988,6 +1000,15 @@ async function handleImportSchemeFile(file: File) {
       :engine="engineRef"
       :config="config"
       @close="aiRenderVisible = false"
+      @notify="showToast"
+    />
+
+    <!-- 60fps 电影级自动运镜高清视频录制工坊 -->
+    <VideoRecorderModal
+      :visible="videoRecorderVisible"
+      :engine="engineRef"
+      :config="config"
+      @close="videoRecorderVisible = false"
       @notify="showToast"
     />
 
@@ -1136,6 +1157,17 @@ async function handleImportSchemeFile(file: File) {
 .save-btn:hover {
   border-color: #4ade80;
   filter: brightness(1.08);
+}
+
+.video-rec-btn {
+  border-color: rgba(251, 113, 133, 0.58);
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.26), rgba(217, 119, 6, 0.22));
+  color: #ffe4e6;
+}
+
+.video-rec-btn:hover {
+  border-color: #fda4af;
+  filter: brightness(1.1);
 }
 
 .ai-btn {
