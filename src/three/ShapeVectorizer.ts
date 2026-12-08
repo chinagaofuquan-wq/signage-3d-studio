@@ -50,9 +50,30 @@ export function vectorizeTextLayers(
   mainLetterSpacingEm = 0,
   subLetterSpacingEm = 0.13
 ): TextLayersVectorizedResult {
-  const cleanMain = mainText.trim() || 'SIGNAGE'
+  const cleanMain = mainText.trim()
   const cleanSub = subText.trim()
   const resolvedSubFont = subFontFamily?.trim() || fontFamily
+
+  if (!cleanMain && !cleanSub) {
+    const emptyGlow = document.createElement('canvas')
+    emptyGlow.width = 4
+    emptyGlow.height = 4
+    return {
+      main: {
+        shapes: [],
+        width: 0,
+        height: 0,
+        minX: 0,
+        maxX: 0,
+        minY: 0,
+        maxY: 0,
+        glowCanvas: emptyGlow
+      },
+      sub: null,
+      defaultMainY: 0,
+      defaultSubY: 0
+    }
+  }
 
   const mainFontSize = 112
   const subFontSize = 38
@@ -85,41 +106,58 @@ export function vectorizeTextLayers(
   const combinedH = cleanSub ? mainFontSize + subFontSize + gapPx + 28 : mainFontSize + 28
   const sharedPixelScale = Math.min(5.2 / Math.max(120, contentW), 1.9 / Math.max(60, combinedH))
 
-  // 1. 主品牌文字独立画布（支持自定义 3D 字间距）
-  const mainCanvas = document.createElement('canvas')
-  mainCanvas.width = Math.min(2400, Math.max(mainMeasureW + 48, 160)) + pad * 2
-  mainCanvas.height = mainFontSize + pad * 2 + 24
-  const mCtx = mainCanvas.getContext('2d', { willReadFrequently: true })!
-  mCtx.clearRect(0, 0, mainCanvas.width, mainCanvas.height)
-  mCtx.fillStyle = '#ffffff'
-  mCtx.textAlign = 'center'
-  mCtx.textBaseline = 'middle'
-  mCtx.font = `${mainFontWeight} ${mainFontSize}px ${fontFamily}`
-  if (Math.abs(mainSpacingPx) > 0.5) {
-    drawSpacedText(
-      mCtx,
-      cleanMain,
-      mainCanvas.width / 2,
-      mainCanvas.height / 2,
-      mainSpacingPx,
-      mainCanvas.width - pad * 2
-    )
-  } else {
-    mCtx.fillText(cleanMain, mainCanvas.width / 2, mainCanvas.height / 2, mainCanvas.width - pad * 2)
-  }
+  // 1. 主品牌文字独立画布（支持自定义 3D 字间距；为空时返回空图层）
+  let mainRes: VectorizedResult
+  if (cleanMain) {
+    const mainCanvas = document.createElement('canvas')
+    mainCanvas.width = Math.min(2400, Math.max(mainMeasureW + 48, 160)) + pad * 2
+    mainCanvas.height = mainFontSize + pad * 2 + 24
+    const mCtx = mainCanvas.getContext('2d', { willReadFrequently: true })!
+    mCtx.clearRect(0, 0, mainCanvas.width, mainCanvas.height)
+    mCtx.fillStyle = '#ffffff'
+    mCtx.textAlign = 'center'
+    mCtx.textBaseline = 'middle'
+    mCtx.font = `${mainFontWeight} ${mainFontSize}px ${fontFamily}`
+    if (Math.abs(mainSpacingPx) > 0.5) {
+      drawSpacedText(
+        mCtx,
+        cleanMain,
+        mainCanvas.width / 2,
+        mainCanvas.height / 2,
+        mainSpacingPx,
+        mainCanvas.width - pad * 2
+      )
+    } else {
+      mCtx.fillText(cleanMain, mainCanvas.width / 2, mainCanvas.height / 2, mainCanvas.width - pad * 2)
+    }
 
-  const mainShapes = traceCanvasToShapes(mainCanvas, { fixedPixelScale: sharedPixelScale })
-  const mainGlow = createGlowMaskFromCanvas(mainCanvas)
-  const mainBounds = computeShapesBounds(mainShapes)
-  const mainRes: VectorizedResult = {
-    shapes: mainShapes,
-    width: mainBounds.width,
-    height: mainBounds.height,
-    minX: mainBounds.minX,
-    maxX: mainBounds.maxX,
-    minY: mainBounds.minY,
-    maxY: mainBounds.maxY,
-    glowCanvas: mainGlow
+    const mainShapes = traceCanvasToShapes(mainCanvas, { fixedPixelScale: sharedPixelScale })
+    const mainGlow = createGlowMaskFromCanvas(mainCanvas)
+    const mainBounds = computeShapesBounds(mainShapes)
+    mainRes = {
+      shapes: mainShapes,
+      width: mainBounds.width,
+      height: mainBounds.height,
+      minX: mainBounds.minX,
+      maxX: mainBounds.maxX,
+      minY: mainBounds.minY,
+      maxY: mainBounds.maxY,
+      glowCanvas: mainGlow
+    }
+  } else {
+    const emptyGlow = document.createElement('canvas')
+    emptyGlow.width = 4
+    emptyGlow.height = 4
+    mainRes = {
+      shapes: [],
+      width: 0,
+      height: 0,
+      minX: 0,
+      maxX: 0,
+      minY: 0,
+      maxY: 0,
+      glowCanvas: emptyGlow
+    }
   }
 
   // 2. 宣传语 / 英文副标独立画布（支持自定义 3D 字间距）
@@ -184,9 +222,25 @@ export function vectorizeTextToShapes(
   mainFontWeight = 700,
   subFontWeight = 600
 ): VectorizedResult {
-  const cleanMain = mainText.trim() || 'SIGNAGE'
+  const cleanMain = mainText.trim()
   const cleanSub = subText.trim()
   const resolvedSubFont = subFontFamily?.trim() || fontFamily
+
+  if (!cleanMain && !cleanSub) {
+    const emptyGlow = document.createElement('canvas')
+    emptyGlow.width = 4
+    emptyGlow.height = 4
+    return {
+      shapes: [],
+      width: 0,
+      height: 0,
+      minX: 0,
+      maxX: 0,
+      minY: 0,
+      maxY: 0,
+      glowCanvas: emptyGlow
+    }
+  }
 
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!

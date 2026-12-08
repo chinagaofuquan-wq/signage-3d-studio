@@ -696,7 +696,19 @@ onBeforeUnmount(() => {
 
         <!-- 主品牌文字 + 独立字体选择 -->
         <label class="field">
-          <span>主品牌文字（支持中文 / 英文实时挤出 3D）</span>
+          <div class="field-head-row">
+            <span>主品牌文字（支持中文 / 英文实时挤出 3D）</span>
+            <button
+              v-if="config.mainText.trim() || config.subText.trim()"
+              type="button"
+              class="clear-text-btn"
+              title="一键清空主品牌文字与副标宣传语"
+              @click.prevent="patch({ mainText: '', subText: '' })"
+            >
+              <Trash2 :size="11" />
+              <span>清除文字</span>
+            </button>
+          </div>
           <input
             type="text"
             :value="config.mainText"
@@ -3349,6 +3361,34 @@ onBeforeUnmount(() => {
 .clear-bg-btn:hover {
   border-color: #f87171;
   background: rgba(239, 68, 68, 0.22);
+  color: #fecaca;
+}
+
+.field-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.clear-text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(248, 113, 113, 0.38);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clear-text-btn:hover {
+  border-color: #f87171;
+  background: rgba(239, 68, 68, 0.24);
   color: #fecaca;
 }
 
