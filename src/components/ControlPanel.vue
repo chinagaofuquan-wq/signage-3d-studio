@@ -1234,10 +1234,22 @@ onBeforeUnmount(() => {
           class="hidden"
           @change="handleSvgSelect"
         />
-        <button class="upload-trigger" @click="svgInputRef?.click()">
-          <Upload :size="15" />
-          <span>{{ config.svgFileName ? `已加载：${config.svgFileName}` : '上传 .svg 矢量 Logo / 转曲文字' }}</span>
-        </button>
+        <div class="photo-btn-row">
+          <button class="upload-trigger" @click="svgInputRef?.click()">
+            <Upload :size="15" />
+            <span>{{ config.svgFileName ? `已加载：${config.svgFileName}` : '上传 .svg 矢量 Logo / 转曲文字' }}</span>
+          </button>
+          <button
+            v-if="config.svgContent"
+            type="button"
+            class="clear-bg-btn"
+            title="清除当前导入的 SVG 矢量标识"
+            @click="patch({ svgContent: undefined, svgFileName: undefined, svgOffsetX: 0, svgOffsetY: 0, scale: 1 })"
+          >
+            <Trash2 :size="13" />
+            <span>清除 SVG</span>
+          </button>
+        </div>
 
         <!-- SVG 实时无极缩放与上下左右移动 -->
         <div class="text-xform-card">

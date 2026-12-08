@@ -620,13 +620,15 @@ export function buildVectorSignage(
       targetWidth: config.image3d.widthMeters
     })
     root.add(buildCraftLayer(vectorized, config, shellMat, ledMat, { includeWashLight: true }))
-  } else if (config.sourceMode === 'svg' && config.svgContent) {
-    const vectorized = vectorizeSvgToShapes(config.svgContent)
-    const svgLayer = buildCraftLayer(vectorized, config, shellMat, ledMat, { includeWashLight: true })
-    svgLayer.name = 'SvgLayer'
-    svgLayer.position.set(config.svgOffsetX || 0, config.svgOffsetY || 0, 0)
-    root.add(svgLayer)
-    root.userData.svgLayer = svgLayer
+  } else if (config.sourceMode === 'svg') {
+    if (config.svgContent) {
+      const vectorized = vectorizeSvgToShapes(config.svgContent)
+      const svgLayer = buildCraftLayer(vectorized, config, shellMat, ledMat, { includeWashLight: true })
+      svgLayer.name = 'SvgLayer'
+      svgLayer.position.set(config.svgOffsetX || 0, config.svgOffsetY || 0, 0)
+      root.add(svgLayer)
+      root.userData.svgLayer = svgLayer
+    }
   } else {
     // 文本模式：主品牌文字与英文副标/宣传语独立分层构建，支持运行时 60fps 各自无极缩放与上下左右移动
     const layers = vectorizeTextLayers(
