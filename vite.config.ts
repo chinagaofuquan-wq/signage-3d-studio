@@ -278,7 +278,7 @@ function aiBridgePlugin(): Plugin {
     closeBundle() {
       // 生产构建完成后自动清除 dist 中可能被复制的私密运行时目录，避免误发到公网静态站点
       const distDir = path.resolve(process.cwd(), 'dist')
-      for (const dirName of ['ai-bridge', 'saved-schemes']) {
+      for (const dirName of ['ai-bridge', 'saved-schemes', 'promo-assets']) {
         const target = path.join(distDir, dirName)
         if (fs.existsSync(target)) {
           fs.rmSync(target, { recursive: true, force: true })
@@ -286,6 +286,25 @@ function aiBridgePlugin(): Plugin {
       }
     },
     configureServer(server) {
+      // 0a. 本地宣传片高清原片保存接口（供自动导演录屏直接落盘）
+      server.middlewares.use('/api/promo-save', (req, res, next) => {
+        if (req.method !== 'POST') return next()
+        const ext = (req.url || '').includes('webm') ? 'webm' : 'mp4'
+        const outDir = path.resolve(process.cwd(), '..', 'web3d-signage-promo')
+        fs.mkdirSync(outDir, { recursive: true })
+        const outPath = path.join(outDir, `raw_video.${ext}`)
+        const ws = fs.createWriteStream(outPath)
+        req.pipe(ws)
+        ws.on('finish', () => {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.end(JSON.stringify({ ok: true, outPath, size: fs.statSync(outPath).size }))
+        })
+        ws.on('error', (err) => {
+          res.statusCode = 500
+          res.end(JSON.stringify({ ok: false, error: err.message }))
+        })
+      })
+
       // 0. 外部 AI 模型同源服务端转发接口（消除浏览器 CORS 拦截 + 自动走 Windows 系统代理）
       server.middlewares.use('/api/ai-proxy', async (req, res, next) => {
         if (req.method !== 'POST') return next()

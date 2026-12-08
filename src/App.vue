@@ -38,6 +38,7 @@ import {
   type PathTracingStatus,
   type RenderEngineMode
 } from './three/SignageEngine'
+import { runAutomatedFullPromoDirector } from './three/FullPromoDirector'
 import ControlPanel from './components/ControlPanel.vue'
 import RenderStudioModal from './components/RenderStudioModal.vue'
 import AiRenderModal from './components/AiRenderModal.vue'
@@ -59,6 +60,12 @@ import {
   type SavedSignageScheme,
   type SavedSignageSchemeMeta
 } from './services/schemeStorage'
+import {
+  deleteCustomStreetScene,
+  listCustomStreetScenes,
+  optimizePhotoForLibrary,
+  saveCustomStreetScene
+} from './services/customStreetLibrary'
 
 const stageRef = ref<HTMLElement | null>(null)
 const engineRef = shallowRef<SignageEngine | null>(null)
@@ -77,6 +84,7 @@ const videoRecorderVisible = ref(false)
 const photoRegionVisible = ref(false)
 const schemeModalVisible = ref(false)
 const savedSchemes = ref<SavedSignageSchemeMeta[]>([])
+const customStreetScenes = ref<StreetScenePreset[]>([])
 const activeSchemeId = ref<string | null>(null)
 const schemeBusy = ref(false)
 const cutoutPreviewUrl = ref<string | null>(null)
@@ -199,8 +207,29 @@ onMounted(async () => {
   })
   engineRef.value = inst
 
+  // 自动宣传片导演模式：通过 ?autopromo=1 触发 7 幕 1080P 全功能炫技自动录制
+  if (new URLSearchParams(window.location.search).get('autopromo') === '1') {
+    panelOpen.value = false
+    document.title = 'PROMO_RECORDING'
+    void runAutomatedFullPromoDirector(inst, (msg) => {
+      toastMessage.value = msg
+    })
+      .then((res) => {
+        document.title = res.ok ? 'PROMO_UPLOAD_DONE' : 'PROMO_UPLOAD_FAILED'
+        toastMessage.value = res.ok
+          ? `1080P 全功能炫技原片已保存：${res.outPath}`
+          : `录制保存失败：${res.error}`
+      })
+      .catch((err) => {
+        document.title = 'PROMO_UPLOAD_FAILED'
+        toastMessage.value = err instanceof Error ? err.message : '自动导演录制异常'
+      })
+    return
+  }
+
   // 读取已保存方案列表，同时尝试自动恢复上次工作现场（防止刷新/重启丢失）
   await refreshSchemesList()
+  customStreetScenes.value = await listCustomStreetScenes()
   const draft = await loadAutoDraft()
   if (draft?.config) {
     await hydrateConfigAndCamera(draft.config, draft.camera)
@@ -605,6 +634,54 @@ function openRenderStudio() {
   renderStudioVisible.value = true
 }
 
+async function handleSaveCustomStreetScene(name: string) {
+  const dataUrl = config.photoScene.photoDataUrl
+  if (!dataUrl) {
+    showToast('请先上传一张自己的实拍门头照片')
+    return
+  }
+  try {
+    const { imageUrl, aspectRatio } = await optimizePhotoForLibrary(dataUrl)
+    const id = `custom-street-${Date.now().toString(36)}`
+    const preset: StreetScenePreset = {
+      id,
+      group: 'custom',
+      name,
+      category: '我的自定义',
+      tag: '自定义实拍 · 已校准定位与透视',
+      description: `用户上传并校准的实拍门头：${name}`,
+      imageUrl,
+      aspectRatio,
+      boxX: config.photoScene.boxX,
+      boxY: config.photoScene.boxY,
+      boxWidth: config.photoScene.boxWidth,
+      yawDeg: config.photoScene.yawDeg,
+      pitchDeg: config.photoScene.pitchDeg,
+      rollDeg: config.photoScene.rollDeg,
+      nightDarken: config.photoScene.nightDarken,
+      recommendedTime: config.timeOfDay,
+      promptEn: `authentic real commercial storefront facade photographed on site (${name}), preserving exact storefront architecture, perspective and ambient lighting`,
+      promptZh: `用户实拍商业门头实景（${name}），完整保留现场建筑材质、透视与环境光影`
+    }
+    await saveCustomStreetScene(preset)
+    customStreetScenes.value = await listCustomStreetScenes()
+    config.photoScene.streetSceneId = id
+    config.photoScene.fileName = name
+    showToast(`已永久保存到「真实街景门头库」：${name}（含招牌定位与透视）`)
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : '保存到门头库失败')
+  }
+}
+
+async function handleDeleteCustomStreetScene(id: string) {
+  await deleteCustomStreetScene(id)
+  customStreetScenes.value = await listCustomStreetScenes()
+  if (config.photoScene.streetSceneId === id) {
+    config.photoScene.streetSceneId = ''
+  }
+  showToast('已从真实街景门头库移除该自定义门头')
+}
+
 function captureThumbnailDataUrl(): string | null {
   if (!engineRef.value) return null
   try {
@@ -961,6 +1038,7 @@ async function handleImportSchemeFile(file: File) {
         v-if="panelOpen"
         :config="config"
         :cutout-preview-url="cutoutPreviewUrl"
+        :custom-street-scenes="customStreetScenes"
         @update="handleUpdate"
         @update-image3d="handleUpdateImage3d"
         @update-photo-scene="handleUpdatePhotoScene"
@@ -969,6 +1047,8 @@ async function handleImportSchemeFile(file: File) {
         @use-sample-logo-image="handleUseSampleLogoImage"
         @upload-photo-scene="handleUploadPhotoScene"
         @select-street-scene="handleSelectStreetScene"
+        @save-custom-street-scene="handleSaveCustomStreetScene"
+        @delete-custom-street-scene="handleDeleteCustomStreetScene"
         @select-signage-scene="handleSelectSignageScene"
         @open-photo-region="photoRegionVisible = true"
         @upload-svg="handleUploadSvg"

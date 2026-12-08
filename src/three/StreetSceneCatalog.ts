@@ -1,5 +1,6 @@
 export type StreetSceneGroupId =
   | 'all'
+  | 'custom'
   | 'dining'
   | 'mall-luxury'
   | 'beauty-clinic'
@@ -15,6 +16,7 @@ export interface StreetSceneGroup {
 
 export const STREET_SCENE_GROUPS: StreetSceneGroup[] = [
   { id: 'all', label: '全部' },
+  { id: 'custom', label: '我的自定义' },
   { id: 'dining', label: '餐饮烘焙' },
   { id: 'mall-luxury', label: '商场轻奢' },
   { id: 'beauty-clinic', label: '美业医疗' },

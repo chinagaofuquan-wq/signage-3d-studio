@@ -19,7 +19,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  Check
+  Check,
+  BookmarkPlus,
+  Trash2
 } from 'lucide-vue-next'
 import type {
   Image3DParams,
@@ -61,6 +63,7 @@ import {
 const props = defineProps<{
   config: SignageConfig
   cutoutPreviewUrl: string | null
+  customStreetScenes: StreetScenePreset[]
 }>()
 
 const emit = defineEmits<{
@@ -72,6 +75,8 @@ const emit = defineEmits<{
   (e: 'use-sample-logo-image'): void
   (e: 'upload-photo-scene', file: File): void
   (e: 'select-street-scene', preset: StreetScenePreset): void
+  (e: 'save-custom-street-scene', name: string): void
+  (e: 'delete-custom-street-scene', id: string): void
   (e: 'select-signage-scene', preset: SignageScenePreset): void
   (e: 'open-photo-region'): void
   (e: 'upload-svg', file: File): void
@@ -363,9 +368,14 @@ const isPhotoBasedScene = computed(
   () => props.config.sceneType === 'photo-scene' || props.config.sceneType === 'lobby'
 )
 
+const allStreetPresets = computed<StreetScenePreset[]>(() => [
+  ...props.customStreetScenes,
+  ...STREET_SCENE_PRESETS
+])
+
 const activeStreetScene = computed(
   () =>
-    STREET_SCENE_PRESETS.find((s) => s.id === props.config.photoScene.streetSceneId) ??
+    allStreetPresets.value.find((s) => s.id === props.config.photoScene.streetSceneId) ??
     STREET_SCENE_PRESETS[0]
 )
 
@@ -377,8 +387,24 @@ const activeSignageScene = computed(
 )
 
 const currentPhotoPresets = computed(() =>
-  isSignagePhotoMode.value ? SIGNAGE_SCENE_PRESETS : STREET_SCENE_PRESETS
+  isSignagePhotoMode.value ? SIGNAGE_SCENE_PRESETS : allStreetPresets.value
 )
+
+const saveStreetOpen = ref(false)
+const customStreetName = ref('')
+
+function openSaveStreetBox() {
+  const raw = props.config.photoScene.fileName || ''
+  const cleaned = raw.replace(/\.[^.]+$/, '').trim()
+  customStreetName.value = cleaned || '我的实拍门头'
+  saveStreetOpen.value = true
+}
+
+function confirmSaveCustomStreet() {
+  const name = customStreetName.value.trim() || '我的实拍门头'
+  emit('save-custom-street-scene', name)
+  saveStreetOpen.value = false
+}
 
 const currentPhotoGroups = computed(() =>
   isSignagePhotoMode.value ? SIGNAGE_SCENE_GROUPS : STREET_SCENE_GROUPS
@@ -1591,7 +1617,7 @@ onBeforeUnmount(() => {
             {{
               isSignagePhotoMode
                 ? `标识标牌实景库（${SIGNAGE_SCENE_PRESETS.length} 套实拍标牌/冠名）`
-                : `真实街景门头库（${STREET_SCENE_PRESETS.length} 套实拍街景）`
+                : `真实街景门头库（${allStreetPresets.length} 套实拍街景）`
             }}
           </div>
           <div class="street-cycle-btns">
@@ -1707,6 +1733,15 @@ onBeforeUnmount(() => {
                   </div>
                   <span class="option-tag">{{ scene.tag }}</span>
                 </div>
+                <button
+                  v-if="!isSignagePhotoMode && scene.group === 'custom'"
+                  type="button"
+                  class="option-del-btn"
+                  title="从门头库删除此自定义实拍"
+                  @click.stop="emit('delete-custom-street-scene', scene.id)"
+                >
+                  <Trash2 :size="12" />
+                </button>
                 <Check
                   v-if="config.photoScene.streetSceneId === scene.id"
                   :size="14"
@@ -1739,6 +1774,34 @@ onBeforeUnmount(() => {
             <Crop :size="14" />
             <span>{{ isSignagePhotoMode ? '框选标牌区' : '框选招牌区' }}</span>
           </button>
+        </div>
+
+        <!-- 将已上传并校准好的实拍门头永久保存到「真实街景门头库」 -->
+        <div v-if="!isSignagePhotoMode && config.photoScene.photoDataUrl" class="save-street-wrap">
+          <button
+            v-if="!saveStreetOpen"
+            type="button"
+            class="save-street-btn"
+            @click="openSaveStreetBox"
+          >
+            <BookmarkPlus :size="14" />
+            <span>保存到真实街景门头库（含当前招牌定位与透视）</span>
+          </button>
+          <div v-else class="save-street-editor">
+            <input
+              v-model="customStreetName"
+              type="text"
+              class="save-street-input"
+              placeholder="输入门头名称，例如：万达临街餐饮门头"
+              @keyup.enter="confirmSaveCustomStreet"
+            />
+            <button type="button" class="save-street-confirm" @click="confirmSaveCustomStreet">
+              确认入库
+            </button>
+            <button type="button" class="save-street-cancel" @click="saveStreetOpen = false">
+              取消
+            </button>
+          </div>
         </div>
 
         <!-- 标识场景专属：常用 3D 标识标牌/导视模型库（直接叠加到当前实景上，支持缩放与透视旋转） -->
@@ -3197,6 +3260,97 @@ onBeforeUnmount(() => {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.save-street-wrap {
+  margin-top: 6px;
+}
+
+.save-street-btn {
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(74, 222, 128, 0.45);
+  background: rgba(34, 197, 94, 0.14);
+  color: #bbf7d0;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.save-street-btn:hover {
+  border-color: #4ade80;
+  background: rgba(34, 197, 94, 0.24);
+  color: #ecfdf5;
+}
+
+.save-street-editor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.save-street-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: rgba(12, 15, 22, 0.9);
+  color: var(--text-main);
+  font-size: 12px;
+  outline: none;
+}
+
+.save-street-confirm {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(74, 222, 128, 0.6);
+  background: rgba(34, 197, 94, 0.28);
+  color: #dcfce7;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.save-street-cancel {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-sub);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.option-del-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(248, 113, 113, 0.72);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.option-del-btn:hover {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
 }
 
 @media (max-width: 900px) {
