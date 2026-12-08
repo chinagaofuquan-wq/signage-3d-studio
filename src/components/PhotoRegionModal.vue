@@ -46,29 +46,7 @@ async function handleAiRectifyPhoto() {
   try {
     if (hasOwnApi) {
       rectifyMsg.value = `正在通过你配置的 ${aiSettings.model || 'AI API'} 拉正门头视角并清理旧字...`
-      const yaw = solvedParams.value.yawDeg
-      const sideHint =
-        yaw > 4
-          ? `The original photo was shot from an oblique LEFT-side angle (~${Math.abs(yaw)}° yaw, right side receding away). You MUST physically move the camera to the RIGHT so it stands DEAD-CENTER directly in front of the storefront facade.`
-          : yaw < -4
-            ? `The original photo was shot from an oblique RIGHT-side angle (~${Math.abs(yaw)}° yaw, left side receding away). You MUST physically move the camera to the LEFT so it stands DEAD-CENTER directly in front of the storefront facade.`
-            : 'Re-shoot the storefront from a 100% dead-center, eye-level, perpendicular frontal camera position.'
-
-      const matOpt =
-        FASCIA_MATERIAL_OPTIONS.find((m) => m.id === selectedFasciaMaterial.value) ??
-        FASCIA_MATERIAL_OPTIONS[0]
-      const fasciaInstruction =
-        matOpt.id === 'keep'
-          ? '3. 100% BLANK SIGNBOARD FASCIA (ZERO TEXT): Completely remove ALL existing text, Chinese characters, phone numbers, and logos from the main signboard fascia panel, leaving a completely clean, continuous, empty signboard surface in its exact original material, ribbed texture, and color.'
-          : `3. 100% BLANK SIGNBOARD FASCIA WITH NEW MATERIAL (ZERO TEXT): Completely remove ALL existing text, Chinese characters, phone numbers, and logos from the main signboard fascia panel, AND replace ONLY the signboard fascia panel material with ${matOpt.promptEn}, cleanly fitted within the exact signboard frame with realistic architectural lighting and reflections.`
-
-      const rectifyPrompt = [
-        'RE-SHOOT and perspective-rectify this commercial storefront photograph into a STRICT 100% STRAIGHT-ON FRONT ARCHITECTURAL ELEVATION photograph (16:9 landscape).',
-        `1. MANDATORY HORIZONTAL & VERTICAL CAMERA RELOCATION: ${sideHint} The camera optical axis MUST be 90° perpendicular to the storefront wall (0° horizontal yaw, 0° vertical pitch, 0° roll).`,
-        '2. STRICT HORIZONTAL PARALLELISM (ZERO TRAPEZOID): The top edge and bottom edge of the signboard fascia, all horizontal wall tile grout lines, window frames, and roller shutter boxes MUST be 100% strictly horizontal and perfectly parallel to the top and bottom edges of the 16:9 image frame. The left vertical height and right vertical height of the signboard MUST be 100% identical — ZERO horizontal perspective convergence, ZERO diagonal receding lines, ZERO side-angle tapering. Both storefront door bays must appear equal in width and symmetrical.',
-        fasciaInstruction,
-        '4. FAITHFUL ARCHITECTURAL PRESERVATION: Preserve the exact real building materials outside the signboard fascia (wall tiles, glass doors, window frames, shutters, upper floor windows, sidewalk, and natural daylight). Output a crisp photorealistic 16:9 frontal architectural photograph, zero watermarks.'
-      ].join('\n')
+      const rectifyPrompt = customRectifyPrompt.value.trim() || buildDefaultRectifyPrompt()
 
       const result = await executeAiPhotorealisticRender({
         settings: aiSettings,
@@ -238,9 +216,42 @@ const FASCIA_MATERIAL_OPTIONS: FasciaMaterialOption[] = [
 ]
 
 const selectedFasciaMaterial = ref<string>('keep')
+const customRectifyPrompt = ref<string>('')
+const promptManuallyEdited = ref<boolean>(false)
+
+function buildDefaultRectifyPrompt(): string {
+  const yaw = solvedParams.value.yawDeg
+  const sideHint =
+    yaw > 4
+      ? `The original photo was shot from an oblique LEFT-side angle (~${Math.abs(yaw)}° yaw, right side receding away). You MUST physically move the camera to the RIGHT so it stands DEAD-CENTER directly in front of the storefront facade.`
+      : yaw < -4
+        ? `The original photo was shot from an oblique RIGHT-side angle (~${Math.abs(yaw)}° yaw, left side receding away). You MUST physically move the camera to the LEFT so it stands DEAD-CENTER directly in front of the storefront facade.`
+        : 'Re-shoot the storefront from a 100% dead-center, eye-level, perpendicular frontal camera position.'
+
+  const matOpt =
+    FASCIA_MATERIAL_OPTIONS.find((m) => m.id === selectedFasciaMaterial.value) ??
+    FASCIA_MATERIAL_OPTIONS[0]
+  const fasciaInstruction =
+    matOpt.id === 'keep'
+      ? '3. 100% BLANK SIGNBOARD FASCIA (ZERO TEXT): Completely remove ALL existing text, Chinese characters, phone numbers, and logos from the main signboard fascia panel, leaving a completely clean, continuous, empty signboard surface in its exact original material, ribbed texture, and color.'
+      : `3. 100% BLANK SIGNBOARD FASCIA WITH NEW MATERIAL (ZERO TEXT): Completely remove ALL existing text, Chinese characters, phone numbers, and logos from the main signboard fascia panel, AND replace ONLY the signboard fascia panel material with ${matOpt.promptEn}, cleanly fitted within the exact signboard frame with realistic architectural lighting and reflections.`
+
+  return [
+    'RE-SHOOT and perspective-rectify this commercial storefront photograph into a STRICT 100% STRAIGHT-ON FRONT ARCHITECTURAL ELEVATION photograph (16:9 landscape).',
+    `1. MANDATORY HORIZONTAL & VERTICAL CAMERA RELOCATION: ${sideHint} The camera optical axis MUST be 90° perpendicular to the storefront wall (0° horizontal yaw, 0° vertical pitch, 0° roll).`,
+    '2. STRICT HORIZONTAL PARALLELISM (ZERO TRAPEZOID): The top edge and bottom edge of the signboard fascia, all horizontal wall tile grout lines, window frames, and roller shutter boxes MUST be 100% strictly horizontal and perfectly parallel to the top and bottom edges of the 16:9 image frame. The left vertical height and right vertical height of the signboard MUST be 100% identical — ZERO horizontal perspective convergence, ZERO diagonal receding lines, ZERO side-angle tapering. Both storefront door bays must appear equal in width and symmetrical.',
+    fasciaInstruction,
+    '4. FAITHFUL ARCHITECTURAL PRESERVATION: Preserve the exact real building materials outside the signboard fascia (wall tiles, glass doors, window frames, shutters, upper floor windows, sidewalk, and natural daylight). Output a crisp photorealistic 16:9 frontal architectural photograph, zero watermarks.'
+  ].join('\n')
+}
+
+function resetRectifyPrompt() {
+  promptManuallyEdited.value = false
+  customRectifyPrompt.value = buildDefaultRectifyPrompt()
+}
 
 function clamp01(v: number): number {
-  return Math.max(0.015, Math.min(0.985, v))
+  return Math.max(0, Math.min(1, v))
 }
 
 /**
@@ -294,10 +305,18 @@ watch(
   (open) => {
     if (open) {
       setCorners(buildQuadFromParams(props.params))
+      promptManuallyEdited.value = false
+      customRectifyPrompt.value = buildDefaultRectifyPrompt()
     }
   },
   { immediate: true }
 )
+
+watch([() => selectedFasciaMaterial.value, () => solvedParams.value.yawDeg], () => {
+  if (!promptManuallyEdited.value) {
+    customRectifyPrompt.value = buildDefaultRectifyPrompt()
+  }
+})
 
 /**
  * 计算两条对角线 TL-BR 与 TR-BL 的精确透视交点（即矩形在透视投影下的真实中心）
@@ -459,8 +478,8 @@ function onPointerMove(e: PointerEvent) {
     const maxX = Math.max(...quadSnapshot.map((p) => p.x))
     const minY = Math.min(...quadSnapshot.map((p) => p.y))
     const maxY = Math.max(...quadSnapshot.map((p) => p.y))
-    const clampedDx = Math.max(0.015 - minX, Math.min(0.985 - maxX, dx))
-    const clampedDy = Math.max(0.015 - minY, Math.min(0.985 - maxY, dy))
+    const clampedDx = Math.max(0 - minX, Math.min(1 - maxX, dx))
+    const clampedDy = Math.max(0 - minY, Math.min(1 - maxY, dy))
     for (let i = 0; i < 4; i++) {
       corners[i].x = quadSnapshot[i].x + clampedDx
       corners[i].y = quadSnapshot[i].y + clampedDy
@@ -608,6 +627,30 @@ function handleApply() {
           </div>
         </div>
 
+        <!-- 可编辑自定义 AI 矫正提示词（自动同步默认矫正与材质指令，支持自由追加） -->
+        <div class="prompt-bar">
+          <div class="material-bar-head">
+            <span>AI 矫正与换材质提示词（已自动填入默认指令，可直接追加你的额外要求）：</span>
+            <button
+              type="button"
+              class="reset-prompt-btn"
+              :disabled="rectifying"
+              @click="resetRectifyPrompt"
+            >
+              <RotateCcw :size="11" />
+              <span>恢复默认提示词</span>
+            </button>
+          </div>
+          <textarea
+            v-model="customRectifyPrompt"
+            class="rectify-prompt-textarea"
+            rows="3"
+            :disabled="rectifying"
+            placeholder="可直接在默认矫正提示词末尾追加要求，例如：去掉门口电动车、上方增加 4 盏暖光洗墙射灯..."
+            @input="promptManuallyEdited = true"
+          ></textarea>
+        </div>
+
         <footer class="foot">
           <div class="coords">
             <span v-if="rectifyMsg" class="rectify-status">{{ rectifyMsg }}</span>
@@ -720,7 +763,7 @@ function handleApply() {
   aspect-ratio: 16 / 9;
   max-height: 64vh;
   border-radius: 14px;
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid var(--border);
   background: #121620;
   cursor: crosshair;
@@ -732,6 +775,7 @@ function handleApply() {
   width: 100%;
   height: 100%;
   object-fit: fill;
+  border-radius: 13px;
   display: block;
 }
 
@@ -895,6 +939,55 @@ function handleApply() {
   border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.25);
   flex-shrink: 0;
+}
+
+.prompt-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border);
+}
+
+.reset-prompt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-sub);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.reset-prompt-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.rectify-prompt-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 62px;
+  max-height: 140px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: rgba(10, 13, 20, 0.72);
+  color: var(--text-main);
+  font-size: 11.5px;
+  line-height: 1.48;
+  font-family: ui-monospace, 'Cascadia Mono', 'Microsoft YaHei', monospace;
+  outline: none;
+}
+
+.rectify-prompt-textarea:focus {
+  border-color: var(--accent);
 }
 
 .coords {
