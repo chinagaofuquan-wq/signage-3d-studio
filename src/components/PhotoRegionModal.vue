@@ -46,11 +46,28 @@ async function handleAiRectifyPhoto() {
   try {
     if (hasOwnApi) {
       rectifyMsg.value = `正在通过你配置的 ${aiSettings.model || 'AI API'} 拉正门头视角并清理旧字...`
+      const yaw = solvedParams.value.yawDeg
+      const sideHint =
+        yaw > 4
+          ? `The original photo was shot from an oblique LEFT-side angle (~${Math.abs(yaw)}° yaw, right side receding away). You MUST physically move the camera to the RIGHT so it stands DEAD-CENTER directly in front of the storefront facade.`
+          : yaw < -4
+            ? `The original photo was shot from an oblique RIGHT-side angle (~${Math.abs(yaw)}° yaw, left side receding away). You MUST physically move the camera to the LEFT so it stands DEAD-CENTER directly in front of the storefront facade.`
+            : 'Re-shoot the storefront from a 100% dead-center, eye-level, perpendicular frontal camera position.'
+
+      const matOpt =
+        FASCIA_MATERIAL_OPTIONS.find((m) => m.id === selectedFasciaMaterial.value) ??
+        FASCIA_MATERIAL_OPTIONS[0]
+      const fasciaInstruction =
+        matOpt.id === 'keep'
+          ? '3. 100% BLANK SIGNBOARD FASCIA (ZERO TEXT): Completely remove ALL existing text, Chinese characters, phone numbers, and logos from the main signboard fascia panel, leaving a completely clean, continuous, empty signboard surface in its exact original material, ribbed texture, and color.'
+          : `3. 100% BLANK SIGNBOARD FASCIA WITH NEW MATERIAL (ZERO TEXT): Completely remove ALL existing text, Chinese characters, phone numbers, and logos from the main signboard fascia panel, AND replace ONLY the signboard fascia panel material with ${matOpt.promptEn}, cleanly fitted within the exact signboard frame with realistic architectural lighting and reflections.`
+
       const rectifyPrompt = [
-        'Edit and perspective-rectify this commercial storefront photograph into a 100% straight-on, eye-level, perfectly level frontal architectural elevation photograph (16:9 landscape).',
-        '1. STRAIGHT-ON RECTIFICATION: Eliminate all horizontal perspective convergence, camera yaw, and tilt so the storefront facade and main signboard fascia are 100% straight, horizontal, and parallel to the camera.',
-        '2. BLANK SIGNBOARD FASCIA (ZERO TEXT): Completely remove ALL existing text, letters, logos, and phone numbers from the main signboard fascia panel, leaving a completely clean, continuous, empty signboard panel in its original material and color ready for new 3D signage.',
-        '3. FAITHFUL ARCHITECTURAL PRESERVATION: Preserve the exact real building facade materials, wall tiles, glass doors, window frames, shutters, upper floor windows, sidewalk, and natural lighting. Output a sharp photorealistic 16:9 commercial photograph with zero watermarks.'
+        'RE-SHOOT and perspective-rectify this commercial storefront photograph into a STRICT 100% STRAIGHT-ON FRONT ARCHITECTURAL ELEVATION photograph (16:9 landscape).',
+        `1. MANDATORY HORIZONTAL & VERTICAL CAMERA RELOCATION: ${sideHint} The camera optical axis MUST be 90° perpendicular to the storefront wall (0° horizontal yaw, 0° vertical pitch, 0° roll).`,
+        '2. STRICT HORIZONTAL PARALLELISM (ZERO TRAPEZOID): The top edge and bottom edge of the signboard fascia, all horizontal wall tile grout lines, window frames, and roller shutter boxes MUST be 100% strictly horizontal and perfectly parallel to the top and bottom edges of the 16:9 image frame. The left vertical height and right vertical height of the signboard MUST be 100% identical — ZERO horizontal perspective convergence, ZERO diagonal receding lines, ZERO side-angle tapering. Both storefront door bays must appear equal in width and symmetrical.',
+        fasciaInstruction,
+        '4. FAITHFUL ARCHITECTURAL PRESERVATION: Preserve the exact real building materials outside the signboard fascia (wall tiles, glass doors, window frames, shutters, upper floor windows, sidewalk, and natural daylight). Output a crisp photorealistic 16:9 frontal architectural photograph, zero watermarks.'
       ].join('\n')
 
       const result = await executeAiPhotorealisticRender({
@@ -58,7 +75,7 @@ async function handleAiRectifyPhoto() {
         sourceImageDataUrl: props.photoUrl,
         prompt: rectifyPrompt,
         negativePrompt:
-          'text, letters, chinese characters, phone numbers, logo, tilted horizon, oblique perspective, distorted facade, cartoon, watermark'
+          'oblique view, side angle, angled facade, receding perspective, trapezoidal signboard, tilted horizontal lines, vanishing point, diagonal roofline, text, letters, chinese characters, phone numbers, logo, watermark'
       })
       rectifying.value = false
       rectifyMsg.value = ''
@@ -137,6 +154,90 @@ const corners = reactive<Point2D[]>([
 ])
 
 const CORNER_LABELS = ['左上', '右上', '右下', '左下']
+
+interface FasciaMaterialOption {
+  id: string
+  label: string
+  swatch: string
+  promptEn: string
+}
+
+const FASCIA_MATERIAL_OPTIONS: FasciaMaterialOption[] = [
+  {
+    id: 'keep',
+    label: '保留原门头材质',
+    swatch: 'linear-gradient(135deg,#64748b,#334155)',
+    promptEn: 'its exact original material, texture, and color'
+  },
+  {
+    id: 'alu-composite-black',
+    label: '哑光黑铝塑板',
+    swatch: 'linear-gradient(135deg,#272a32,#12141a)',
+    promptEn: 'sleek matte charcoal-black aluminum composite panels (ACP) with crisp fine architectural seam lines'
+  },
+  {
+    id: 'alu-composite-white',
+    label: '象牙白铝塑板',
+    swatch: 'linear-gradient(135deg,#fbfaf6,#e5e2d9)',
+    promptEn: 'clean matte warm ivory-white aluminum composite panels (ACP) with subtle precision panel seams'
+  },
+  {
+    id: 'alu-composite-grey',
+    label: '高级灰铝塑板',
+    swatch: 'linear-gradient(135deg,#6b7280,#4b5563)',
+    promptEn: 'modern matte architectural medium-dark concrete-grey aluminum composite panels (ACP) with fine flush seams'
+  },
+  {
+    id: 'alu-grille',
+    label: '铝合金竖格栅',
+    swatch: 'repeating-linear-gradient(90deg,#1f2937 0 4px,#374151 4px 7px)',
+    promptEn: 'modern architectural dark charcoal anodized aluminum vertical louver grille slats with crisp shadow depth'
+  },
+  {
+    id: 'wood-grille',
+    label: '生态木/胡桃木格栅',
+    swatch: 'repeating-linear-gradient(90deg,#7c4d2b 0 4px,#4a2c16 4px 7px)',
+    promptEn: 'warm natural walnut wood-grain vertical slatted WPC Great-Wall fluted grille cladding with crisp architectural grooves'
+  },
+  {
+    id: 'color-steel-buckle',
+    label: '烤漆彩钢扣板',
+    swatch: 'repeating-linear-gradient(180deg,#1e3a8a 0 4px,#172554 4px 7px)',
+    promptEn: 'clean brand-new deep navy-blue baked-enamel horizontal ribbed color-steel buckle fascia panels'
+  },
+  {
+    id: 'perforated-metal',
+    label: '金属冲孔铝单板',
+    swatch: 'radial-gradient(circle,#0f172a 1.5px,#475569 1.5px)',
+    promptEn: 'modern architectural dark gunmetal perforated aluminum sheet fascia with uniform fine circular punch-hole pattern'
+  },
+  {
+    id: 'corrugated-metal',
+    label: '波浪瓦楞金属板',
+    swatch: 'repeating-linear-gradient(90deg,#334155 0 3px,#64748b 3px 6px)',
+    promptEn: 'trendy matte dark slate-grey corrugated wave metal sheet fascia panels with crisp vertical ridges'
+  },
+  {
+    id: 'brushed-titanium',
+    label: '拉丝黑钛不锈钢板',
+    swatch: 'linear-gradient(135deg,#3f4654,#181c24 55%,#4b5563)',
+    promptEn: 'luxury brushed black-titanium stainless steel cladding panels with subtle horizontal metallic hairline sheen'
+  },
+  {
+    id: 'dark-slate',
+    label: '干挂深灰岩板',
+    swatch: 'linear-gradient(135deg,#373c46,#20242b)',
+    promptEn: 'upscale dry-hung matte dark charcoal sintered stone / slate architectural slabs with natural subtle mineral veining'
+  },
+  {
+    id: 'microcement',
+    label: '侘寂风微水泥漆',
+    swatch: 'linear-gradient(135deg,#d6cfc2,#b5aca0)',
+    promptEn: 'warm beige-taupe wabi-sabi microcement / travertine textured plaster fascia surface with soft organic matte trowel texture'
+  }
+]
+
+const selectedFasciaMaterial = ref<string>('keep')
 
 function clamp01(v: number): number {
   return Math.max(0.015, Math.min(0.985, v))
@@ -485,6 +586,28 @@ function handleApply() {
           </button>
         </div>
 
+        <!-- 选中招牌区域底板材质替换选择器（市面常用 12 种商业门头材料） -->
+        <div class="material-bar">
+          <div class="material-bar-head">
+            <span>门头底板材质（AI 拉正视角时同步替换为新底板）：</span>
+            <strong>{{ FASCIA_MATERIAL_OPTIONS.find((m) => m.id === selectedFasciaMaterial)?.label }}</strong>
+          </div>
+          <div class="material-pills">
+            <button
+              v-for="m in FASCIA_MATERIAL_OPTIONS"
+              :key="m.id"
+              type="button"
+              class="mat-pill"
+              :class="{ active: selectedFasciaMaterial === m.id }"
+              :disabled="rectifying"
+              @click="selectedFasciaMaterial = m.id"
+            >
+              <span class="mat-swatch" :style="{ background: m.swatch }"></span>
+              <span>{{ m.label }}</span>
+            </button>
+          </div>
+        </div>
+
         <footer class="foot">
           <div class="coords">
             <span v-if="rectifyMsg" class="rectify-status">{{ rectifyMsg }}</span>
@@ -709,6 +832,69 @@ function handleApply() {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.material-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+}
+
+.material-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-sub);
+}
+
+.material-bar-head strong {
+  color: var(--accent);
+}
+
+.material-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-sub);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.mat-pill:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  color: var(--text-main);
+}
+
+.mat-pill.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.mat-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  flex-shrink: 0;
 }
 
 .coords {
