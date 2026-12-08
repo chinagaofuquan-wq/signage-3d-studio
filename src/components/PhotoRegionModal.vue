@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { X, Crop, Check, RotateCcw, Sparkles, Loader2 } from 'lucide-vue-next'
 import type { PhotoSceneParams } from '../types/signage'
+import { executeAiPhotorealisticRender, loadAiProviderSettings } from '../services/aiRender'
 
 interface Point2D {
   x: number
@@ -37,9 +38,37 @@ async function handleAiRectifyPhoto() {
     rectifyMsg.value = '内置标准街景已是正视图，请先上传你自己的斜拍门头照再点击矫正'
     return
   }
+
+  const aiSettings = loadAiProviderSettings()
+  const hasOwnApi = Boolean(aiSettings.apiKey?.trim()) || aiSettings.provider === 'sd-webui'
+
   rectifying.value = true
-  rectifyMsg.value = '已发送至 Antigravity AI，正在将斜拍门头拉正为高清正视空门头...'
   try {
+    if (hasOwnApi) {
+      rectifyMsg.value = `正在通过你配置的 ${aiSettings.model || 'AI API'} 拉正门头视角并清理旧字...`
+      const rectifyPrompt = [
+        'Edit and perspective-rectify this commercial storefront photograph into a 100% straight-on, eye-level, perfectly level frontal architectural elevation photograph (16:9 landscape).',
+        '1. STRAIGHT-ON RECTIFICATION: Eliminate all horizontal perspective convergence, camera yaw, and tilt so the storefront facade and main signboard fascia are 100% straight, horizontal, and parallel to the camera.',
+        '2. BLANK SIGNBOARD FASCIA (ZERO TEXT): Completely remove ALL existing text, letters, logos, and phone numbers from the main signboard fascia panel, leaving a completely clean, continuous, empty signboard panel in its original material and color ready for new 3D signage.',
+        '3. FAITHFUL ARCHITECTURAL PRESERVATION: Preserve the exact real building facade materials, wall tiles, glass doors, window frames, shutters, upper floor windows, sidewalk, and natural lighting. Output a sharp photorealistic 16:9 commercial photograph with zero watermarks.'
+      ].join('\n')
+
+      const result = await executeAiPhotorealisticRender({
+        settings: aiSettings,
+        sourceImageDataUrl: props.photoUrl,
+        prompt: rectifyPrompt,
+        negativePrompt:
+          'text, letters, chinese characters, phone numbers, logo, tilted horizon, oblique perspective, distorted facade, cartoon, watermark'
+      })
+      rectifying.value = false
+      rectifyMsg.value = ''
+      emit('rectified-photo', result.imageDataUrl)
+      emit('close')
+      return
+    }
+
+    // 未配置个人 API Key 时，回退到本地 Antigravity 桥接通道
+    rectifyMsg.value = '已发送至 Antigravity AI，正在将斜拍门头拉正为高清正视空门头...'
     const res = await fetch('/api/ai-bridge/rectify-photo', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
