@@ -93,6 +93,8 @@ export interface TextLayerTransform {
   offsetX: number
   /** 垂直上下位移（默认 0，下负上正） */
   offsetY: number
+  /** 3D 字间距附加比例（单位 em，-0.12 ~ +0.80；默认主字 0，副标 0.13） */
+  letterSpacing?: number
 }
 
 export interface SignageConfig {

@@ -46,7 +46,9 @@ export function vectorizeTextLayers(
   fontFamily = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif',
   subFontFamily?: string,
   mainFontWeight = 700,
-  subFontWeight = 600
+  subFontWeight = 600,
+  mainLetterSpacingEm = 0,
+  subLetterSpacingEm = 0.13
 ): TextLayersVectorizedResult {
   const cleanMain = mainText.trim() || 'SIGNAGE'
   const cleanSub = subText.trim()
@@ -56,24 +58,36 @@ export function vectorizeTextLayers(
   const subFontSize = 38
   const pad = 32
   const gapPx = 28
+  const mainSpacingPx = mainFontSize * mainLetterSpacingEm
+  const subSpacingPx = subFontSize * subLetterSpacingEm
 
   const measureCtx = document.createElement('canvas').getContext('2d')!
   measureCtx.font = `${mainFontWeight} ${mainFontSize}px ${fontFamily}`
-  const mainMeasureW = Math.ceil(measureCtx.measureText(cleanMain).width)
+  const mainChars = Array.from(cleanMain)
+  const mainBaseW = Math.ceil(measureCtx.measureText(cleanMain).width)
+  const mainMeasureW = Math.max(
+    80,
+    Math.ceil(mainBaseW + Math.max(0, mainChars.length - 1) * mainSpacingPx)
+  )
 
   let subMeasureW = 0
   if (cleanSub) {
     measureCtx.font = `${subFontWeight} ${subFontSize}px ${resolvedSubFont}`
-    subMeasureW = Math.ceil(measureCtx.measureText(cleanSub).width * 1.2)
+    const subChars = Array.from(cleanSub)
+    const subBaseW = Math.ceil(measureCtx.measureText(cleanSub).width)
+    subMeasureW = Math.max(
+      60,
+      Math.ceil(subBaseW + Math.max(0, subChars.length - 1) * subSpacingPx)
+    )
   }
 
-  const contentW = Math.min(1800, Math.max(mainMeasureW, subMeasureW, 160))
+  const contentW = Math.min(2200, Math.max(mainBaseW, Math.ceil(subMeasureW * 0.9), 160))
   const combinedH = cleanSub ? mainFontSize + subFontSize + gapPx + 28 : mainFontSize + 28
   const sharedPixelScale = Math.min(5.2 / Math.max(120, contentW), 1.9 / Math.max(60, combinedH))
 
-  // 1. 主品牌文字独立画布
+  // 1. 主品牌文字独立画布（支持自定义 3D 字间距）
   const mainCanvas = document.createElement('canvas')
-  mainCanvas.width = Math.min(1800, Math.max(mainMeasureW + 40, 160)) + pad * 2
+  mainCanvas.width = Math.min(2400, Math.max(mainMeasureW + 48, 160)) + pad * 2
   mainCanvas.height = mainFontSize + pad * 2 + 24
   const mCtx = mainCanvas.getContext('2d', { willReadFrequently: true })!
   mCtx.clearRect(0, 0, mainCanvas.width, mainCanvas.height)
@@ -81,7 +95,18 @@ export function vectorizeTextLayers(
   mCtx.textAlign = 'center'
   mCtx.textBaseline = 'middle'
   mCtx.font = `${mainFontWeight} ${mainFontSize}px ${fontFamily}`
-  mCtx.fillText(cleanMain, mainCanvas.width / 2, mainCanvas.height / 2, mainCanvas.width - pad * 2)
+  if (Math.abs(mainSpacingPx) > 0.5) {
+    drawSpacedText(
+      mCtx,
+      cleanMain,
+      mainCanvas.width / 2,
+      mainCanvas.height / 2,
+      mainSpacingPx,
+      mainCanvas.width - pad * 2
+    )
+  } else {
+    mCtx.fillText(cleanMain, mainCanvas.width / 2, mainCanvas.height / 2, mainCanvas.width - pad * 2)
+  }
 
   const mainShapes = traceCanvasToShapes(mainCanvas, { fixedPixelScale: sharedPixelScale })
   const mainGlow = createGlowMaskFromCanvas(mainCanvas)
@@ -97,11 +122,11 @@ export function vectorizeTextLayers(
     glowCanvas: mainGlow
   }
 
-  // 2. 宣传语 / 英文副标独立画布
+  // 2. 宣传语 / 英文副标独立画布（支持自定义 3D 字间距）
   let subRes: VectorizedResult | null = null
   if (cleanSub) {
     const subCanvas = document.createElement('canvas')
-    subCanvas.width = Math.min(1800, Math.max(subMeasureW + 48, 160)) + pad * 2
+    subCanvas.width = Math.min(2400, Math.max(subMeasureW + 48, 160)) + pad * 2
     subCanvas.height = subFontSize + pad * 2 + 20
     const sCtx = subCanvas.getContext('2d', { willReadFrequently: true })!
     sCtx.clearRect(0, 0, subCanvas.width, subCanvas.height)
@@ -114,7 +139,7 @@ export function vectorizeTextLayers(
       cleanSub,
       subCanvas.width / 2,
       subCanvas.height / 2,
-      5,
+      subSpacingPx,
       subCanvas.width - pad * 2
     )
 

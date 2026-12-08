@@ -339,6 +339,8 @@ export class SignageEngine {
       config.subText,
       config.fontFamily,
       config.subFontFamily,
+      config.mainTextTransform?.letterSpacing ?? 0,
+      config.subTextTransform?.letterSpacing ?? 0.13,
       config.includeSideLightbox,
       config.craft,
       config.shellFinish,

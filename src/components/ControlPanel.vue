@@ -202,7 +202,23 @@ function nudgeLayerOffset(target: 'main' | 'sub', axis: 'offsetX' | 'offsetY', d
 }
 
 function resetLayerTransform(target: 'main' | 'sub') {
-  patchTextTransform(target, { scale: 1, offsetX: 0, offsetY: 0 })
+  patchTextTransform(target, {
+    scale: 1,
+    offsetX: 0,
+    offsetY: 0,
+    letterSpacing: target === 'main' ? 0 : 0.13
+  })
+}
+
+function getLayerLetterSpacing(target: 'main' | 'sub'): number {
+  const val = getLayerTransform(target).letterSpacing
+  return typeof val === 'number' && Number.isFinite(val) ? val : target === 'main' ? 0 : 0.13
+}
+
+function nudgeLayerLetterSpacing(target: 'main' | 'sub', delta: number) {
+  const cur = getLayerLetterSpacing(target)
+  const next = Math.max(-0.12, Math.min(0.8, Number((cur + delta).toFixed(2))))
+  patchTextTransform(target, { letterSpacing: next })
 }
 
 function handleLogoImageSelect(e: Event) {
@@ -849,6 +865,24 @@ onBeforeUnmount(() => {
             </button>
             <strong class="xform-val">{{ config.mainTextTransform.offsetY >= 0 ? '+' : '' }}{{ config.mainTextTransform.offsetY.toFixed(2) }}</strong>
           </div>
+          <div class="xform-row">
+            <span class="xform-label">字距</span>
+            <button type="button" class="xform-mini-btn" title="收紧字间距" @click="nudgeLayerLetterSpacing('main', -0.04)">
+              <Minus :size="10" />
+            </button>
+            <input
+              type="range"
+              min="-0.12"
+              max="0.8"
+              step="0.01"
+              :value="getLayerLetterSpacing('main')"
+              @input="patchTextTransform('main', { letterSpacing: Number(($event.target as HTMLInputElement).value) })"
+            />
+            <button type="button" class="xform-mini-btn" title="拉宽字间距" @click="nudgeLayerLetterSpacing('main', 0.04)">
+              <Plus :size="10" />
+            </button>
+            <strong class="xform-val">{{ getLayerLetterSpacing('main') >= 0 ? '+' : '' }}{{ Math.round(getLayerLetterSpacing('main') * 100) }}%</strong>
+          </div>
         </div>
 
         <!-- 宣传语 / 英文副标 + 独立字体选择 -->
@@ -1030,6 +1064,24 @@ onBeforeUnmount(() => {
               <ChevronUp :size="11" />
             </button>
             <strong class="xform-val">{{ config.subTextTransform.offsetY >= 0 ? '+' : '' }}{{ config.subTextTransform.offsetY.toFixed(2) }}</strong>
+          </div>
+          <div class="xform-row">
+            <span class="xform-label">字距</span>
+            <button type="button" class="xform-mini-btn" title="收紧副标字间距" @click="nudgeLayerLetterSpacing('sub', -0.04)">
+              <Minus :size="10" />
+            </button>
+            <input
+              type="range"
+              min="-0.12"
+              max="0.8"
+              step="0.01"
+              :value="getLayerLetterSpacing('sub')"
+              @input="patchTextTransform('sub', { letterSpacing: Number(($event.target as HTMLInputElement).value) })"
+            />
+            <button type="button" class="xform-mini-btn" title="拉宽副标字间距" @click="nudgeLayerLetterSpacing('sub', 0.04)">
+              <Plus :size="10" />
+            </button>
+            <strong class="xform-val">{{ getLayerLetterSpacing('sub') >= 0 ? '+' : '' }}{{ Math.round(getLayerLetterSpacing('sub') * 100) }}%</strong>
           </div>
         </div>
       </div>

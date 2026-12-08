@@ -635,7 +635,9 @@ export function buildVectorSignage(
       config.fontFamily,
       config.subFontFamily,
       getRecommendedFontWeight(config.fontFamily, 700),
-      getRecommendedFontWeight(config.subFontFamily, 600)
+      getRecommendedFontWeight(config.subFontFamily, 600),
+      config.mainTextTransform?.letterSpacing ?? 0,
+      config.subTextTransform?.letterSpacing ?? 0.13
     )
 
     const mainLayer = buildCraftLayer(layers.main, config, shellMat, ledMat, {
