@@ -682,6 +682,27 @@ async function handleDeleteCustomStreetScene(id: string) {
   showToast('已从真实街景门头库移除该自定义门头')
 }
 
+async function handleRectifiedPhoto(dataUrl: string) {
+  if (!engineRef.value) return
+  try {
+    const { aspectRatio } = await engineRef.value.loadCustomPhotoScene(dataUrl)
+    loadedPhotoSceneUrl = dataUrl
+    config.photoScene.photoDataUrl = dataUrl
+    config.photoScene.aspectRatio = aspectRatio
+    config.photoScene.streetSceneId = ''
+    config.photoScene.boxX = 0.5
+    config.photoScene.boxY = 0.34
+    config.photoScene.boxWidth = 0.52
+    config.photoScene.yawDeg = 0
+    config.photoScene.pitchDeg = 0
+    config.photoScene.rollDeg = 0
+    engineRef.value.applyConfig(cloneConfig(), true)
+    showToast('AI 已将斜拍门头矫正为正视空门头！3D 标识已自动正面对齐，可一键保存到门头库')
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : '加载矫正后的门头图失败')
+  }
+}
+
 function captureThumbnailDataUrl(): string | null {
   if (!engineRef.value) return null
   try {
@@ -1063,6 +1084,7 @@ async function handleImportSchemeFile(file: File) {
       :params="config.photoScene"
       @close="photoRegionVisible = false"
       @apply="handleUpdatePhotoScene"
+      @rectified-photo="handleRectifiedPhoto"
     />
 
     <!-- 实景效果图渲染中心弹窗 -->

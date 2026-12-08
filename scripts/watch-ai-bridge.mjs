@@ -7,7 +7,8 @@ const heartbeatPath = path.join(bridgeDir, '.watcher-alive')
 const progressPath = path.join(bridgeDir, 'progress.json')
 const jobFiles = [
   { mode: 'batch', file: path.join(bridgeDir, 'batch-job.json') },
-  { mode: 'single', file: path.join(bridgeDir, 'job.json') }
+  { mode: 'single', file: path.join(bridgeDir, 'job.json') },
+  { mode: 'rectify', file: path.join(bridgeDir, 'rectify-job.json') }
 ]
 
 fs.mkdirSync(shotsDir, { recursive: true })
@@ -36,6 +37,15 @@ function getLatestJob() {
 
 function hasValidResultsForJob(job) {
   const minMtime = job.data.submittedAt - 1500
+  if (job.mode === 'rectify') {
+    const resPath = path.join(bridgeDir, 'rectify-result.jpg')
+    if (!fs.existsSync(resPath)) return false
+    try {
+      return fs.statSync(resPath).mtimeMs >= minMtime
+    } catch {
+      return false
+    }
+  }
   const files = fs.existsSync(shotsDir) ? fs.readdirSync(shotsDir) : []
   const shotIds =
     job.mode === 'batch' && Array.isArray(job.data.shots)

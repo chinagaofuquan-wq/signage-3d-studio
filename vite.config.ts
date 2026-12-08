@@ -305,6 +305,95 @@ function aiBridgePlugin(): Plugin {
         })
       })
 
+      // 0b. AI 门头视角一键拉正矫正接口（将斜拍门头照发给 Antigravity，拉正为标准正视空门头并返回）
+      server.middlewares.use('/api/ai-bridge/rectify-photo', async (req, res, next) => {
+        if (req.method !== 'POST') return next()
+        try {
+          fs.mkdirSync(bridgeDir, { recursive: true })
+          const raw = await readJsonBody(req)
+          const payload = JSON.parse(raw) as {
+            photoDataUrl: string
+            corners: Array<{ x: number; y: number }>
+            yawDeg?: number
+            pitchDeg?: number
+            rollDeg?: number
+            fileName?: string
+          }
+          const m = (payload.photoDataUrl || '').match(/^data:image\/(\w+);base64,(.+)$/)
+          if (!m) {
+            res.statusCode = 400
+            res.end(JSON.stringify({ ok: false, error: '无效的照片数据，请先上传本地门头照片' }))
+            return
+          }
+          const srcPath = path.join(bridgeDir, 'rectify-source.jpg')
+          const resPath = path.join(bridgeDir, 'rectify-result.jpg')
+          if (fs.existsSync(resPath)) fs.unlinkSync(resPath)
+          fs.writeFileSync(srcPath, Buffer.from(m[2], 'base64'))
+
+          const submittedAt = Date.now()
+          const job = {
+            submittedAt,
+            mode: 'rectify',
+            fileName: payload.fileName || '自定义门头照',
+            corners: payload.corners,
+            yawDeg: payload.yawDeg ?? 0,
+            pitchDeg: payload.pitchDeg ?? 0,
+            rollDeg: payload.rollDeg ?? 0,
+            sourceImagePath: srcPath,
+            resultImagePath: resPath
+          }
+          fs.writeFileSync(
+            path.join(bridgeDir, 'rectify-job.json'),
+            JSON.stringify(job, null, 2),
+            'utf-8'
+          )
+          fs.writeFileSync(
+            path.join(bridgeDir, 'rectify-status.json'),
+            JSON.stringify({
+              stage: 'queued',
+              submittedAt,
+              message: '已发送至 Antigravity AI，正在将斜拍门头矫正为正视空门头...'
+            }),
+            'utf-8'
+          )
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.end(JSON.stringify({ ok: true, submittedAt }))
+        } catch (err) {
+          res.statusCode = 500
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '提交矫正失败' }))
+        }
+      })
+
+      server.middlewares.use('/api/ai-bridge/rectify-status', (req, res, next) => {
+        if (req.method !== 'GET') return next()
+        res.setHeader('Content-Type', 'application/json; charset=utf-8')
+        const statusPath = path.join(bridgeDir, 'rectify-status.json')
+        const resPath = path.join(bridgeDir, 'rectify-result.jpg')
+        let status: Record<string, unknown> = { stage: 'idle' }
+        if (fs.existsSync(statusPath)) {
+          try {
+            status = JSON.parse(fs.readFileSync(statusPath, 'utf-8')) as Record<string, unknown>
+          } catch {
+            // ignore
+          }
+        }
+        const submittedAt = Number(status.submittedAt || 0)
+        let ready = false
+        let resultDataUrl: string | null = null
+        if (submittedAt > 0 && fs.existsSync(resPath)) {
+          try {
+            if (fs.statSync(resPath).mtimeMs >= submittedAt - 1500) {
+              ready = true
+              const buf = fs.readFileSync(resPath)
+              resultDataUrl = `data:image/jpeg;base64,${buf.toString('base64')}`
+            }
+          } catch {
+            // ignore
+          }
+        }
+        res.end(JSON.stringify({ ...status, ready, resultDataUrl }))
+      })
+
       // 0. 外部 AI 模型同源服务端转发接口（消除浏览器 CORS 拦截 + 自动走 Windows 系统代理）
       server.middlewares.use('/api/ai-proxy', async (req, res, next) => {
         if (req.method !== 'POST') return next()

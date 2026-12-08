@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
-import { X, Crop, Check, RotateCcw } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { X, Crop, Check, RotateCcw, Sparkles, Loader2 } from 'lucide-vue-next'
 import type { PhotoSceneParams } from '../types/signage'
 
 interface Point2D {
@@ -17,7 +17,80 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'apply', patch: Partial<PhotoSceneParams>): void
+  (e: 'rectified-photo', dataUrl: string): void
 }>()
+
+const rectifying = ref(false)
+const rectifyMsg = ref('')
+let rectifyPollTimer: number | null = null
+
+function stopRectifyPoll() {
+  if (rectifyPollTimer !== null) {
+    window.clearInterval(rectifyPollTimer)
+    rectifyPollTimer = null
+  }
+}
+
+async function handleAiRectifyPhoto() {
+  if (rectifying.value || !props.photoUrl) return
+  if (!props.photoUrl.startsWith('data:image/')) {
+    rectifyMsg.value = '内置标准街景已是正视图，请先上传你自己的斜拍门头照再点击矫正'
+    return
+  }
+  rectifying.value = true
+  rectifyMsg.value = '已发送至 Antigravity AI，正在将斜拍门头拉正为高清正视空门头...'
+  try {
+    const res = await fetch('/api/ai-bridge/rectify-photo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        photoDataUrl: props.photoUrl,
+        corners: corners.map((c) => ({ x: Number(c.x.toFixed(4)), y: Number(c.y.toFixed(4)) })),
+        yawDeg: solvedParams.value.yawDeg,
+        pitchDeg: solvedParams.value.pitchDeg,
+        rollDeg: solvedParams.value.rollDeg,
+        fileName: props.params.fileName || '自定义门头照'
+      })
+    })
+    const data = (await res.json()) as { ok: boolean; error?: string }
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || '提交矫正任务失败（请确认本地服务在线）')
+    }
+
+    stopRectifyPoll()
+    rectifyPollTimer = window.setInterval(async () => {
+      try {
+        const stRes = await fetch('/api/ai-bridge/rectify-status')
+        const st = (await stRes.json()) as {
+          ready?: boolean
+          resultDataUrl?: string | null
+          message?: string
+          stage?: string
+        }
+        if (st.message) rectifyMsg.value = st.message
+        if (st.ready && st.resultDataUrl) {
+          stopRectifyPoll()
+          rectifying.value = false
+          rectifyMsg.value = ''
+          emit('rectified-photo', st.resultDataUrl)
+          emit('close')
+        } else if (st.stage === 'error') {
+          stopRectifyPoll()
+          rectifying.value = false
+        }
+      } catch {
+        // retry on next tick
+      }
+    }, 1500)
+  } catch (err) {
+    rectifying.value = false
+    rectifyMsg.value = err instanceof Error ? err.message : '提交矫正失败'
+  }
+}
+
+onBeforeUnmount(() => {
+  stopRectifyPoll()
+})
 
 const imgWrapRef = ref<HTMLElement | null>(null)
 type DragMode = 'none' | 'corner' | 'move' | 'draw'
@@ -385,16 +458,29 @@ function handleApply() {
 
         <footer class="foot">
           <div class="coords">
-            宽 <strong>{{ Math.round(solvedParams.boxWidth * 100) }}%</strong> ·
-            水平透视 <strong>{{ solvedParams.yawDeg }}°</strong> ·
-            俯仰 <strong>{{ solvedParams.pitchDeg }}°</strong> ·
-            倾斜 <strong>{{ solvedParams.rollDeg }}°</strong>
+            <span v-if="rectifyMsg" class="rectify-status">{{ rectifyMsg }}</span>
+            <template v-else>
+              宽 <strong>{{ Math.round(solvedParams.boxWidth * 100) }}%</strong> ·
+              水平透视 <strong>{{ solvedParams.yawDeg }}°</strong> ·
+              俯仰 <strong>{{ solvedParams.pitchDeg }}°</strong> ·
+              倾斜 <strong>{{ solvedParams.rollDeg }}°</strong>
+            </template>
           </div>
           <div class="btns">
-            <button class="pill-btn" @click="resetBox">
+            <button
+              class="pill-btn rectify-btn"
+              :disabled="rectifying || !photoUrl"
+              title="将斜拍门头照直接发给 Antigravity AI，智能拉正为正视高清空门头并返回"
+              @click="handleAiRectifyPhoto"
+            >
+              <Loader2 v-if="rectifying" :size="13" class="spin" />
+              <Sparkles v-else :size="13" />
+              <span>{{ rectifying ? 'AI 正在拉正视角...' : 'AI 一键拉正视角' }}</span>
+            </button>
+            <button class="pill-btn" :disabled="rectifying" @click="resetBox">
               <RotateCcw :size="13" /><span>恢复正视矩形</span>
             </button>
-            <button class="pill-btn primary" @click="handleApply">
+            <button class="pill-btn primary" :disabled="rectifying" @click="handleApply">
               <Check :size="14" /><span>应用透视到 3D 上墙空间</span>
             </button>
           </div>
@@ -609,6 +695,32 @@ function handleApply() {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.rectify-btn {
+  border-color: rgba(192, 132, 252, 0.55);
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.24), rgba(240, 185, 91, 0.22));
+  color: #f3e8ff;
+}
+
+.rectify-btn:hover:not(:disabled) {
+  border-color: #d8b4fe;
+  filter: brightness(1.1);
+}
+
+.rectify-status {
+  color: #fde68a;
+  font-weight: 600;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .fade-enter-active,
