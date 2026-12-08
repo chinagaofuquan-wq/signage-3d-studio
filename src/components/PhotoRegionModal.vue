@@ -300,24 +300,6 @@ function setCorners(pts: Point2D[]) {
   }
 }
 
-watch(
-  () => props.visible,
-  (open) => {
-    if (open) {
-      setCorners(buildQuadFromParams(props.params))
-      promptManuallyEdited.value = false
-      customRectifyPrompt.value = buildDefaultRectifyPrompt()
-    }
-  },
-  { immediate: true }
-)
-
-watch([() => selectedFasciaMaterial.value, () => solvedParams.value.yawDeg], () => {
-  if (!promptManuallyEdited.value) {
-    customRectifyPrompt.value = buildDefaultRectifyPrompt()
-  }
-})
-
 /**
  * 计算两条对角线 TL-BR 与 TR-BL 的精确透视交点（即矩形在透视投影下的真实中心）
  */
@@ -391,6 +373,24 @@ const solvedParams = computed(() => {
     yawDeg,
     pitchDeg,
     rollDeg
+  }
+})
+
+watch(
+  () => props.visible,
+  (open) => {
+    if (open) {
+      setCorners(buildQuadFromParams(props.params))
+      promptManuallyEdited.value = false
+      customRectifyPrompt.value = buildDefaultRectifyPrompt()
+    }
+  },
+  { immediate: true }
+)
+
+watch([() => selectedFasciaMaterial.value, () => solvedParams.value.yawDeg], () => {
+  if (!promptManuallyEdited.value) {
+    customRectifyPrompt.value = buildDefaultRectifyPrompt()
   }
 })
 
