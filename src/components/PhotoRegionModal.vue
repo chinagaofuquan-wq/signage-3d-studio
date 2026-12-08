@@ -141,13 +141,13 @@ const solvedParams = computed(() => {
   const leftH = distIso(tl, bl)
   const rightH = distIso(tr, br)
 
-  // 水平透视 Yaw：左边高右边矮 => 左侧近右侧远 => yawDeg > 0
+  // 水平透视 Yaw：按 42° 镜头精确反算（左边高右边矮 => 左侧近右侧远 => yawDeg > 0）
   const yawRatio = (leftH - rightH) / Math.max(0.001, leftH + rightH)
-  const yawDeg = Math.max(-60, Math.min(60, Math.round(yawRatio * 145)))
+  const yawDeg = Math.max(-60, Math.min(60, Math.round(yawRatio * 220)))
 
   // 垂直俯仰 Pitch：上边宽下边窄 => 上侧近下侧远 => pitchDeg > 0；仰拍下宽上窄 => pitchDeg < 0
   const pitchRatio = (topW - botW) / Math.max(0.001, topW + botW)
-  const pitchDeg = Math.max(-45, Math.min(45, Math.round(pitchRatio * 120)))
+  const pitchDeg = Math.max(-45, Math.min(45, Math.round(pitchRatio * 185)))
 
   // 平面倾斜 Roll：取上下两条水平边在等比空间中的平均倾角
   const topAngle = Math.atan2(-(tr.y - tl.y), (tr.x - tl.x) * aspect)

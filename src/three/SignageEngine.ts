@@ -496,16 +496,30 @@ export class SignageEngine {
         : config.sourceMode === 'image-3d'
           ? config.image3d.widthMeters
           : 5.0
-      const fitScale = Math.max(0.01, (targetSpan / Math.max(0.5, baseSpan)) * safeScale)
 
-      // 立体标识标牌模型自动向前留出立体安全景深，避免旋转透视角度时与背景照片墙穿模
-      const zOffset = usingCarrierModel ? Math.max(0.18, 0.52 * fitScale) : 0.018
+      const yawRad = THREE.MathUtils.degToRad(ps.yawDeg)
+      const pitchRad = THREE.MathUtils.degToRad(ps.pitchDeg)
+      const rollRad = THREE.MathUtils.degToRad(ps.rollDeg)
+
+      // 动态防穿模安全景深：斜侧/俯仰透视旋转时自动前移，确保 3D 标识远端绝不穿入照片墙背面
+      const halfSpan = (targetSpan * safeScale) / 2
+      const halfHeight = halfSpan * 0.42
+      const perspClearance =
+        halfSpan * Math.abs(Math.sin(yawRad)) + halfHeight * Math.abs(Math.sin(pitchRad))
+      const baseFitScale = Math.max(0.01, (targetSpan / Math.max(0.5, baseSpan)) * safeScale)
+      const zOffset = usingCarrierModel
+        ? Math.max(0.18, 0.52 * baseFitScale) + perspClearance
+        : 0.045 + perspClearance
+
+      // 透视前移视觉尺寸补偿：保证前移防穿模后在镜头中依然严丝合缝贴合框选宽度
+      const halfFov = THREE.MathUtils.degToRad(this.camera.fov / 2)
+      const approxCamDist = Math.max(4.5, wallH / 2 / Math.tan(halfFov))
+      const depthComp = THREE.MathUtils.clamp((approxCamDist - zOffset) / approxCamDist, 0.55, 1)
+      const fitScale = baseFitScale * depthComp
+
       this.signageGroup.position.set(anchorX, anchorY, zOffset)
-      this.signageGroup.rotation.set(
-        THREE.MathUtils.degToRad(ps.pitchDeg),
-        THREE.MathUtils.degToRad(ps.yawDeg),
-        THREE.MathUtils.degToRad(ps.rollDeg)
-      )
+      this.signageGroup.rotation.order = 'YXZ'
+      this.signageGroup.rotation.set(pitchRad, yawRad, rollRad)
       this.signageGroup.scale.setScalar(fitScale)
       return
     }
