@@ -3,6 +3,11 @@ import { computed, reactive, ref, watch } from 'vue'
 import { X, Crop, Check, RotateCcw } from 'lucide-vue-next'
 import type { PhotoSceneParams } from '../types/signage'
 
+interface Point2D {
+  x: number
+  y: number
+}
+
 const props = defineProps<{
   visible: boolean
   photoUrl: string | null
@@ -15,90 +20,282 @@ const emit = defineEmits<{
 }>()
 
 const imgWrapRef = ref<HTMLElement | null>(null)
-const dragging = ref(false)
-const dragStart = { x: 0, y: 0 }
+type DragMode = 'none' | 'corner' | 'move' | 'draw'
+const dragMode = ref<DragMode>('none')
+const activeCornerIdx = ref<number>(-1)
+const dragOrigin = { x: 0, y: 0 }
+let quadSnapshot: Point2D[] = []
 
-const draft = reactive({
-  boxX: props.params.boxX,
-  boxY: props.params.boxY,
-  boxWidth: props.params.boxWidth,
-  boxHeight: Math.min(0.45, Math.max(0.12, props.params.boxWidth * 0.42))
-})
+// 四个独立可拖动透视角点：0=左上(TL), 1=右上(TR), 2=右下(BR), 3=左下(BL)
+const corners = reactive<Point2D[]>([
+  { x: 0.24, y: 0.23 },
+  { x: 0.76, y: 0.23 },
+  { x: 0.76, y: 0.45 },
+  { x: 0.24, y: 0.45 }
+])
+
+const CORNER_LABELS = ['左上', '右上', '右下', '左下']
+
+function clamp01(v: number): number {
+  return Math.max(0.015, Math.min(0.985, v))
+}
+
+/**
+ * 根据当前 PhotoSceneParams（含 yaw/pitch/roll）还原初始四点透视四边形
+ */
+function buildQuadFromParams(p: PhotoSceneParams): Point2D[] {
+  const aspect = Math.max(0.6, Math.min(2.6, p.aspectRatio || 16 / 9))
+  const w = Math.max(0.12, Math.min(0.9, p.boxWidth || 0.5))
+  const h = Math.min(0.42, Math.max(0.12, w * 0.4))
+  const yawFactor = Math.max(-0.32, Math.min(0.32, (p.yawDeg || 0) / 145))
+  const pitchFactor = Math.max(-0.28, Math.min(0.28, (p.pitchDeg || 0) / 120))
+  const rollRad = ((p.rollDeg || 0) * Math.PI) / 180
+
+  const leftH = (h / 2) * (1 + yawFactor)
+  const rightH = (h / 2) * (1 - yawFactor)
+  const topW = (w / 2) * (1 + pitchFactor)
+  const botW = (w / 2) * (1 - pitchFactor)
+
+  const localPts: Point2D[] = [
+    { x: -topW, y: -leftH },
+    { x: topW, y: -rightH },
+    { x: botW, y: rightH },
+    { x: -botW, y: leftH }
+  ]
+
+  const cosR = Math.cos(rollRad)
+  const sinR = Math.sin(rollRad)
+
+  return localPts.map((pt) => {
+    // 在等比像素空间旋转 rollRad（注意屏幕 Y 向下，Three.js rollDeg>0 逆时针）
+    const sx = pt.x * aspect
+    const sy = pt.y
+    const rx = sx * cosR + sy * sinR
+    const ry = -sx * sinR + sy * cosR
+    return {
+      x: clamp01(p.boxX + rx / aspect),
+      y: clamp01(p.boxY + ry)
+    }
+  })
+}
+
+function setCorners(pts: Point2D[]) {
+  for (let i = 0; i < 4; i++) {
+    corners[i].x = pts[i].x
+    corners[i].y = pts[i].y
+  }
+}
 
 watch(
   () => props.visible,
   (open) => {
     if (open) {
-      draft.boxX = props.params.boxX
-      draft.boxY = props.params.boxY
-      draft.boxWidth = props.params.boxWidth
-      draft.boxHeight = Math.min(0.45, Math.max(0.12, props.params.boxWidth * 0.42))
+      setCorners(buildQuadFromParams(props.params))
     }
-  }
+  },
+  { immediate: true }
 )
 
-const rectStyle = computed(() => {
-  const left = Math.max(0, (draft.boxX - draft.boxWidth / 2) * 100)
-  const top = Math.max(0, (draft.boxY - draft.boxHeight / 2) * 100)
+/**
+ * 计算两条对角线 TL-BR 与 TR-BL 的精确透视交点（即矩形在透视投影下的真实中心）
+ */
+function computeDiagonalIntersection(pts: Point2D[]): Point2D {
+  const [p0, p1, p2, p3] = pts
+  const x1 = p0.x, y1 = p0.y
+  const x2 = p2.x, y2 = p2.y
+  const x3 = p1.x, y3 = p1.y
+  const x4 = p3.x, y4 = p3.y
+  const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
+  if (Math.abs(denom) < 1e-6) {
+    return {
+      x: (p0.x + p1.x + p2.x + p3.x) / 4,
+      y: (p0.y + p1.y + p2.y + p3.y) / 4
+    }
+  }
+  const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom
+  const ix = x1 + t * (x2 - x1)
+  const iy = y1 + t * (y2 - y1)
+  if (!Number.isFinite(ix) || !Number.isFinite(iy)) {
+    return {
+      x: (p0.x + p1.x + p2.x + p3.x) / 4,
+      y: (p0.y + p1.y + p2.y + p3.y) / 4
+    }
+  }
+  return { x: clamp01(ix), y: clamp01(iy) }
+}
+
+/**
+ * 实时从 4 个自由透视节点反算 3D 挂载位置与透视欧拉角（Yaw / Pitch / Roll）
+ */
+const solvedParams = computed(() => {
+  const [tl, tr, br, bl] = corners
+  const aspect = Math.max(0.6, Math.min(2.6, props.params.aspectRatio || 16 / 9))
+
+  const center = computeDiagonalIntersection(corners)
+
+  const distIso = (a: Point2D, b: Point2D) =>
+    Math.hypot((b.x - a.x) * aspect, b.y - a.y)
+
+  const topW = distIso(tl, tr)
+  const botW = distIso(bl, br)
+  const leftH = distIso(tl, bl)
+  const rightH = distIso(tr, br)
+
+  // 水平透视 Yaw：左边高右边矮 => 左侧近右侧远 => yawDeg > 0
+  const yawRatio = (leftH - rightH) / Math.max(0.001, leftH + rightH)
+  const yawDeg = Math.max(-60, Math.min(60, Math.round(yawRatio * 145)))
+
+  // 垂直俯仰 Pitch：上边宽下边窄 => 上侧近下侧远 => pitchDeg > 0；仰拍下宽上窄 => pitchDeg < 0
+  const pitchRatio = (topW - botW) / Math.max(0.001, topW + botW)
+  const pitchDeg = Math.max(-45, Math.min(45, Math.round(pitchRatio * 120)))
+
+  // 平面倾斜 Roll：取上下两条水平边在等比空间中的平均倾角
+  const topAngle = Math.atan2(-(tr.y - tl.y), (tr.x - tl.x) * aspect)
+  const botAngle = Math.atan2(-(br.y - bl.y), (br.x - bl.x) * aspect)
+  const rollDeg = Math.max(
+    -35,
+    Math.min(35, Math.round((((topAngle + botAngle) / 2) * 180) / Math.PI))
+  )
+
+  // 水平视觉宽度 + 透视余弦补偿，确保斜拍门头字宽不缩水
+  const avgSpanNorm = ((topW + botW) / 2) / aspect
+  const cosYaw = Math.max(0.55, Math.cos((yawDeg * Math.PI) / 180))
+  const boxWidth = Math.max(0.1, Math.min(0.95, avgSpanNorm / cosYaw))
+
   return {
-    left: `${left}%`,
-    top: `${top}%`,
-    width: `${Math.min(100 - left, draft.boxWidth * 100)}%`,
-    height: `${Math.min(100 - top, draft.boxHeight * 100)}%`
+    boxX: Number(center.x.toFixed(3)),
+    boxY: Number(center.y.toFixed(3)),
+    boxWidth: Number(boxWidth.toFixed(3)),
+    yawDeg,
+    pitchDeg,
+    rollDeg
   }
 })
 
-function getNormCoords(e: PointerEvent): { x: number; y: number } {
+const polygonPointsAttr = computed(() =>
+  corners.map((p) => `${(p.x * 100).toFixed(2)},${(p.y * 100).toFixed(2)}`).join(' ')
+)
+
+// 内部 3×3 透视辅助网格线（双线性插值）
+const gridLines = computed(() => {
+  const [tl, tr, br, bl] = corners
+  const lerpPt = (a: Point2D, b: Point2D, t: number): Point2D => ({
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t
+  })
+  const lines: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
+  for (const t of [1 / 3, 2 / 3]) {
+    const top = lerpPt(tl, tr, t)
+    const bot = lerpPt(bl, br, t)
+    lines.push({ x1: top.x * 100, y1: top.y * 100, x2: bot.x * 100, y2: bot.y * 100 })
+    const left = lerpPt(tl, bl, t)
+    const right = lerpPt(tr, br, t)
+    lines.push({ x1: left.x * 100, y1: left.y * 100, x2: right.x * 100, y2: right.y * 100 })
+  }
+  return lines
+})
+
+function getNormCoords(e: PointerEvent): Point2D {
   const el = imgWrapRef.value
   if (!el) return { x: 0.5, y: 0.35 }
   const r = el.getBoundingClientRect()
   return {
-    x: Math.max(0.02, Math.min(0.98, (e.clientX - r.left) / r.width)),
-    y: Math.max(0.02, Math.min(0.98, (e.clientY - r.top) / r.height))
+    x: clamp01((e.clientX - r.left) / r.width),
+    y: clamp01((e.clientY - r.top) / r.height)
   }
 }
 
-function onPointerDown(e: PointerEvent) {
+function isPointInQuad(pt: Point2D, poly: Point2D[]): boolean {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x, yi = poly[i].y
+    const xj = poly[j].x, yj = poly[j].y
+    const intersect =
+      yi > pt.y !== yj > pt.y && pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi + 1e-9) + xi
+    if (intersect) inside = !inside
+  }
+  return inside
+}
+
+function onCornerPointerDown(idx: number, e: PointerEvent) {
+  e.stopPropagation()
+  dragMode.value = 'corner'
+  activeCornerIdx.value = idx
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+}
+
+function onCanvasPointerDown(e: PointerEvent) {
   const pt = getNormCoords(e)
-  dragging.value = true
-  dragStart.x = pt.x
-  dragStart.y = pt.y
+  dragOrigin.x = pt.x
+  dragOrigin.y = pt.y
+  quadSnapshot = corners.map((c) => ({ ...c }))
+
+  if (isPointInQuad(pt, corners)) {
+    dragMode.value = 'move'
+  } else {
+    dragMode.value = 'draw'
+  }
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
 }
 
 function onPointerMove(e: PointerEvent) {
-  if (!dragging.value) return
+  if (dragMode.value === 'none') return
   const pt = getNormCoords(e)
-  const minX = Math.min(dragStart.x, pt.x)
-  const maxX = Math.max(dragStart.x, pt.x)
-  const minY = Math.min(dragStart.y, pt.y)
-  const maxY = Math.max(dragStart.y, pt.y)
 
-  const w = Math.max(0.12, Math.min(0.92, maxX - minX))
-  const h = Math.max(0.08, Math.min(0.65, maxY - minY))
-  draft.boxX = (minX + maxX) / 2
-  draft.boxY = (minY + maxY) / 2
-  draft.boxWidth = w
-  draft.boxHeight = h
+  if (dragMode.value === 'corner' && activeCornerIdx.value >= 0) {
+    corners[activeCornerIdx.value].x = pt.x
+    corners[activeCornerIdx.value].y = pt.y
+    return
+  }
+
+  if (dragMode.value === 'move') {
+    const dx = pt.x - dragOrigin.x
+    const dy = pt.y - dragOrigin.y
+    // 防止拖出画布外
+    const minX = Math.min(...quadSnapshot.map((p) => p.x))
+    const maxX = Math.max(...quadSnapshot.map((p) => p.x))
+    const minY = Math.min(...quadSnapshot.map((p) => p.y))
+    const maxY = Math.max(...quadSnapshot.map((p) => p.y))
+    const clampedDx = Math.max(0.015 - minX, Math.min(0.985 - maxX, dx))
+    const clampedDy = Math.max(0.015 - minY, Math.min(0.985 - maxY, dy))
+    for (let i = 0; i < 4; i++) {
+      corners[i].x = quadSnapshot[i].x + clampedDx
+      corners[i].y = quadSnapshot[i].y + clampedDy
+    }
+    return
+  }
+
+  if (dragMode.value === 'draw') {
+    const minX = Math.min(dragOrigin.x, pt.x)
+    const maxX = Math.max(dragOrigin.x, pt.x)
+    const minY = Math.min(dragOrigin.y, pt.y)
+    const maxY = Math.max(dragOrigin.y, pt.y)
+    if (maxX - minX < 0.04 || maxY - minY < 0.03) return
+    setCorners([
+      { x: minX, y: minY },
+      { x: maxX, y: minY },
+      { x: maxX, y: maxY },
+      { x: minX, y: maxY }
+    ])
+  }
 }
 
 function onPointerUp() {
-  dragging.value = false
+  dragMode.value = 'none'
+  activeCornerIdx.value = -1
 }
 
 function resetBox() {
-  draft.boxX = 0.5
-  draft.boxY = 0.34
-  draft.boxWidth = 0.52
-  draft.boxHeight = 0.22
+  setCorners([
+    { x: 0.24, y: 0.23 },
+    { x: 0.76, y: 0.23 },
+    { x: 0.76, y: 0.45 },
+    { x: 0.24, y: 0.45 }
+  ])
 }
 
 function handleApply() {
-  emit('apply', {
-    boxX: Number(draft.boxX.toFixed(3)),
-    boxY: Number(draft.boxY.toFixed(3)),
-    boxWidth: Number(draft.boxWidth.toFixed(3))
-  })
+  emit('apply', solvedParams.value)
   emit('close')
 }
 </script>
@@ -111,8 +308,10 @@ function handleApply() {
           <div class="head-left">
             <div class="head-icon"><Crop :size="16" /></div>
             <div>
-              <h3>在现场实拍照片上框选招牌安装区域</h3>
-              <p>按住鼠标左键在照片门头/墙面上拖出一个矩形区域，系统将按此位置和比例自动挂载 3D 发光标识</p>
+              <h3>四点自由透视框选招牌区域（适配斜拍门头）</h3>
+              <p>
+                直接拖动 <strong>4 个金色角点</strong> 严丝合缝贴合斜拍门头四角，系统将自动反算 3D 透视角度与倾角；拖动框内可整体平移
+              </p>
             </div>
           </div>
           <button class="close-btn" @click="$emit('close')"><X :size="18" /></button>
@@ -121,7 +320,7 @@ function handleApply() {
         <div
           ref="imgWrapRef"
           class="photo-canvas-wrap"
-          @pointerdown="onPointerDown"
+          @pointerdown="onCanvasPointerDown"
           @pointermove="onPointerMove"
           @pointerup="onPointerUp"
         >
@@ -130,29 +329,73 @@ function handleApply() {
             <span>尚未上传自定义照片，当前框选将作用于默认示例门头底图</span>
           </div>
 
-          <div class="selection-box" :style="rectStyle">
-            <span class="sel-label">
-              3D 标识安装区 · 宽 {{ Math.round(draft.boxWidth * 100) }}%
-            </span>
-            <span class="corner tl"></span>
-            <span class="corner tr"></span>
-            <span class="corner bl"></span>
-            <span class="corner br"></span>
+          <!-- 四点透视多边形与内部 3×3 透视网格 -->
+          <svg class="quad-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <polygon :points="polygonPointsAttr" class="quad-fill" />
+            <line
+              v-for="(l, idx) in gridLines"
+              :key="idx"
+              :x1="l.x1"
+              :y1="l.y1"
+              :x2="l.x2"
+              :y2="l.y2"
+              class="quad-grid"
+            />
+            <line
+              :x1="corners[0].x * 100"
+              :y1="corners[0].y * 100"
+              :x2="corners[2].x * 100"
+              :y2="corners[2].y * 100"
+              class="quad-diag"
+            />
+            <line
+              :x1="corners[1].x * 100"
+              :y1="corners[1].y * 100"
+              :x2="corners[3].x * 100"
+              :y2="corners[3].y * 100"
+              class="quad-diag"
+            />
+            <polygon :points="polygonPointsAttr" class="quad-stroke" />
+          </svg>
+
+          <!-- 中心透视锚点提示 -->
+          <div
+            class="center-badge"
+            :style="{ left: `${solvedParams.boxX * 100}%`, top: `${solvedParams.boxY * 100}%` }"
+          >
+            3D 招牌透视面
           </div>
+
+          <!-- 四个独立可拖动透视角点手柄 -->
+          <button
+            v-for="(pt, idx) in corners"
+            :key="idx"
+            type="button"
+            class="corner-handle"
+            :class="{ active: activeCornerIdx === idx }"
+            :style="{ left: `${pt.x * 100}%`, top: `${pt.y * 100}%` }"
+            :title="`拖动调整${CORNER_LABELS[idx]}角点`"
+            @pointerdown="onCornerPointerDown(idx, $event)"
+            @pointermove="onPointerMove"
+            @pointerup="onPointerUp"
+          >
+            <span class="handle-tag">{{ CORNER_LABELS[idx] }}</span>
+          </button>
         </div>
 
         <footer class="foot">
           <div class="coords">
-            中心 X：<strong>{{ Math.round(draft.boxX * 100) }}%</strong> ·
-            中心 Y：<strong>{{ Math.round(draft.boxY * 100) }}%</strong> ·
-            招牌宽度：<strong>{{ Math.round(draft.boxWidth * 100) }}%</strong>
+            宽 <strong>{{ Math.round(solvedParams.boxWidth * 100) }}%</strong> ·
+            水平透视 <strong>{{ solvedParams.yawDeg }}°</strong> ·
+            俯仰 <strong>{{ solvedParams.pitchDeg }}°</strong> ·
+            倾斜 <strong>{{ solvedParams.rollDeg }}°</strong>
           </div>
           <div class="btns">
             <button class="pill-btn" @click="resetBox">
-              <RotateCcw :size="13" /><span>恢复居中</span>
+              <RotateCcw :size="13" /><span>恢复正视矩形</span>
             </button>
             <button class="pill-btn primary" @click="handleApply">
-              <Check :size="14" /><span>应用到 3D 上墙空间</span>
+              <Check :size="14" /><span>应用透视到 3D 上墙空间</span>
             </button>
           </div>
         </footer>
@@ -174,7 +417,7 @@ function handleApply() {
 }
 
 .region-modal {
-  width: min(900px, 94vw);
+  width: min(940px, 95vw);
   border-radius: 20px;
   padding: 18px 20px;
   background: var(--bg-panel-strong);
@@ -217,6 +460,10 @@ function handleApply() {
   margin-top: 2px;
 }
 
+.head p strong {
+  color: var(--accent);
+}
+
 .close-btn {
   width: 30px;
   height: 30px;
@@ -233,7 +480,7 @@ function handleApply() {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  max-height: 62vh;
+  max-height: 64vh;
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -260,38 +507,86 @@ function handleApply() {
   font-size: 13px;
 }
 
-.selection-box {
+.quad-svg {
   position: absolute;
-  border: 2px dashed #f0b95b;
-  background: rgba(240, 185, 91, 0.16);
-  box-shadow: 0 0 0 9999px rgba(6, 9, 15, 0.35);
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 
-.sel-label {
+.quad-fill {
+  fill: rgba(240, 185, 91, 0.16);
+}
+
+.quad-stroke {
+  fill: none;
+  stroke: #f0b95b;
+  stroke-width: 0.45;
+  vector-effect: non-scaling-stroke;
+}
+
+.quad-grid {
+  stroke: rgba(240, 185, 91, 0.42);
+  stroke-width: 0.22;
+  stroke-dasharray: 1.2 1.2;
+}
+
+.quad-diag {
+  stroke: rgba(56, 189, 248, 0.35);
+  stroke-width: 0.18;
+}
+
+.center-badge {
   position: absolute;
-  top: -26px;
-  left: 0;
-  padding: 2px 9px;
+  transform: translate(-50%, -50%);
+  padding: 3px 9px;
   border-radius: 999px;
-  background: #f0b95b;
-  color: #16130d;
+  background: rgba(12, 15, 22, 0.78);
+  border: 1px solid rgba(240, 185, 91, 0.55);
+  color: #fde68a;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
+  pointer-events: none;
   white-space: nowrap;
 }
 
-.corner {
+.corner-handle {
   position: absolute;
-  width: 9px;
-  height: 9px;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2.5px solid #fffbeb;
   background: #f0b95b;
-  border-radius: 2px;
+  box-shadow: 0 0 0 3px rgba(10, 13, 20, 0.75), 0 4px 12px rgba(0, 0, 0, 0.55);
+  cursor: grab;
+  padding: 0;
+  z-index: 5;
+  transition: transform 0.1s ease, background 0.1s ease;
 }
-.tl { top: -5px; left: -5px; }
-.tr { top: -5px; right: -5px; }
-.bl { bottom: -5px; left: -5px; }
-.br { bottom: -5px; right: -5px; }
+
+.corner-handle:hover,
+.corner-handle.active {
+  transform: translate(-50%, -50%) scale(1.22);
+  background: #38bdf8;
+  cursor: grabbing;
+}
+
+.handle-tag {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(10, 13, 20, 0.86);
+  color: #f8fafc;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
 
 .foot {
   display: flex;
@@ -304,7 +599,6 @@ function handleApply() {
 .coords {
   font-size: 12px;
   color: var(--text-sub);
-  font-variant-numeric: tabular-nums;
 }
 
 .coords strong {
@@ -313,12 +607,13 @@ function handleApply() {
 
 .btns {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.2s ease;
+  transition: opacity 0.18s ease;
 }
 
 .fade-enter-from,
