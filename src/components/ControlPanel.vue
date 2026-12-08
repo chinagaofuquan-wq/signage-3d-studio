@@ -77,6 +77,7 @@ const emit = defineEmits<{
   (e: 'select-street-scene', preset: StreetScenePreset): void
   (e: 'save-custom-street-scene', name: string): void
   (e: 'delete-custom-street-scene', id: string): void
+  (e: 'clear-photo-scene'): void
   (e: 'select-signage-scene', preset: SignageScenePreset): void
   (e: 'open-photo-region'): void
   (e: 'upload-svg', file: File): void
@@ -1826,6 +1827,16 @@ onBeforeUnmount(() => {
             <Crop :size="14" />
             <span>{{ isSignagePhotoMode ? '框选标牌区' : '框选招牌区' }}</span>
           </button>
+          <button
+            v-if="config.photoScene.photoDataUrl"
+            type="button"
+            class="clear-bg-btn"
+            title="清除当前街景或上传的实拍背景图，恢复纯净默认底板"
+            @click="$emit('clear-photo-scene')"
+          >
+            <Trash2 :size="13" />
+            <span>清除背景</span>
+          </button>
         </div>
 
         <!-- 将已上传并校准好的实拍门头永久保存到「真实街景门头库」 -->
@@ -3316,6 +3327,29 @@ onBeforeUnmount(() => {
 
 .save-street-wrap {
   margin-top: 6px;
+}
+
+.clear-bg-btn {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(248, 113, 113, 0.38);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.clear-bg-btn:hover {
+  border-color: #f87171;
+  background: rgba(239, 68, 68, 0.22);
+  color: #fecaca;
 }
 
 .save-street-btn {

@@ -408,6 +408,18 @@ export class SignageEngine {
     return { aspectRatio }
   }
 
+  /**
+   * 清除当前实拍/街景背景贴图，恢复纯净默认背景板
+   */
+  clearCustomPhotoScene(): void {
+    this.customPhotoTexture?.dispose()
+    this.customPhotoTexture = null
+    this.customPhotoAspect = 16 / 9
+    if (this.currentSceneType === 'photo-scene' || this.currentSceneType === 'lobby') {
+      this.currentSceneType = null
+    }
+  }
+
   applyConfig(config: SignageConfig, recenterCamera = false): void {
     this.lastConfig = { ...config }
     const isPhotoMode = config.sceneType === 'photo-scene' || config.sceneType === 'lobby'

@@ -682,6 +682,24 @@ async function handleDeleteCustomStreetScene(id: string) {
   showToast('已从真实街景门头库移除该自定义门头')
 }
 
+function handleClearPhotoScene() {
+  if (!engineRef.value) return
+  loadedPhotoSceneUrl = ''
+  engineRef.value.clearCustomPhotoScene()
+  config.photoScene.photoDataUrl = undefined
+  config.photoScene.fileName = ''
+  config.photoScene.streetSceneId = ''
+  config.photoScene.aspectRatio = 16 / 9
+  config.photoScene.boxX = 0.5
+  config.photoScene.boxY = 0.34
+  config.photoScene.boxWidth = 0.52
+  config.photoScene.yawDeg = 0
+  config.photoScene.pitchDeg = 0
+  config.photoScene.rollDeg = 0
+  engineRef.value.applyConfig(cloneConfig(), true)
+  showToast('已清除当前背景图，已恢复纯净默认舞台')
+}
+
 async function handleRectifiedPhoto(dataUrl: string) {
   if (!engineRef.value) return
   try {
@@ -1070,6 +1088,7 @@ async function handleImportSchemeFile(file: File) {
         @select-street-scene="handleSelectStreetScene"
         @save-custom-street-scene="handleSaveCustomStreetScene"
         @delete-custom-street-scene="handleDeleteCustomStreetScene"
+        @clear-photo-scene="handleClearPhotoScene"
         @select-signage-scene="handleSelectSignageScene"
         @open-photo-region="photoRegionVisible = true"
         @upload-svg="handleUploadSvg"
