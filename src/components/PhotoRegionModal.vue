@@ -216,11 +216,38 @@ const FASCIA_MATERIAL_OPTIONS: FasciaMaterialOption[] = [
 ]
 
 const selectedFasciaMaterial = ref<string>('keep')
+const promptLang = ref<'zh' | 'en'>('zh')
 const customRectifyPrompt = ref<string>('')
 const promptManuallyEdited = ref<boolean>(false)
 
-function buildDefaultRectifyPrompt(): string {
+function buildDefaultRectifyPrompt(lang: 'zh' | 'en' = promptLang.value): string {
   const yaw = solvedParams.value.yawDeg
+  const matOpt =
+    FASCIA_MATERIAL_OPTIONS.find((m) => m.id === selectedFasciaMaterial.value) ??
+    FASCIA_MATERIAL_OPTIONS[0]
+
+  if (lang === 'zh') {
+    const sideHintZh =
+      yaw > 4
+        ? `原图是从左侧斜拍的（约 ${Math.abs(yaw)}° 偏转，右侧向远处收缩）。请务必将虚拟相机水平向右移动到门头正中垂线位置，完全正对建筑立面拍摄。`
+        : yaw < -4
+          ? `原图是从右侧斜拍的（约 ${Math.abs(yaw)}° 偏转，左侧向远处收缩）。请务必将虚拟相机水平向左移动到门头正中垂线位置，完全正对建筑立面拍摄。`
+          : '请将虚拟相机放在门头正中人眼平视位置，完全垂直正对建筑立面拍摄。'
+
+    const fasciaZh =
+      matOpt.id === 'keep'
+        ? '3. 100% 空白门头底板（彻底去旧字）：彻底清除原门头招牌上的所有旧文字、汉字、电话号码和 Logo，保留原本干净连续的底板材质、纹理与颜色，不留任何残影。'
+        : `3. 100% 空白新材质门头底板（彻底去旧字并换材质）：彻底清除原门头招牌上的所有旧文字、汉字、电话号码和 Logo，同时仅将选中的门头招牌底板区域替换为全新的「${matOpt.label}」材质，严丝合缝贴合原门头边框，光影反射自然真实。`
+
+    return [
+      '请将这张商业门头实拍照片重新拍摄并透视矫正为严格的 16:9 横屏「100% 标准正面建筑立面实景照片」。',
+      `1. 强制水平与垂直双方向拉正视角：${sideHintZh} 相机光轴必须与门头墙面呈 90° 严格垂直（0° 水平偏转、0° 俯仰、0° 倾斜）。`,
+      '2. 严格水平平行（零梯形斜边）：招牌底板的上下边缘、建筑外墙砖缝、二层窗框、卷帘门盒等所有水平线条必须与 16:9 画面上下边 100% 严格水平平行；招牌左右两侧高度必须完全相等，彻底消除梯形收缩与侧拍透视，左右门洞对称等宽。',
+      fasciaZh,
+      '4. 忠实保留原建筑环境：完整保留门头底板以外的真实外墙瓷砖、玻璃门窗、卷帘门、二层窗户、人行道地面与自然光影，输出高清写实商业摄影大片，无任何水印。'
+    ].join('\n')
+  }
+
   const sideHint =
     yaw > 4
       ? `The original photo was shot from an oblique LEFT-side angle (~${Math.abs(yaw)}° yaw, right side receding away). You MUST physically move the camera to the RIGHT so it stands DEAD-CENTER directly in front of the storefront facade.`
@@ -228,9 +255,6 @@ function buildDefaultRectifyPrompt(): string {
         ? `The original photo was shot from an oblique RIGHT-side angle (~${Math.abs(yaw)}° yaw, left side receding away). You MUST physically move the camera to the LEFT so it stands DEAD-CENTER directly in front of the storefront facade.`
         : 'Re-shoot the storefront from a 100% dead-center, eye-level, perpendicular frontal camera position.'
 
-  const matOpt =
-    FASCIA_MATERIAL_OPTIONS.find((m) => m.id === selectedFasciaMaterial.value) ??
-    FASCIA_MATERIAL_OPTIONS[0]
   const fasciaInstruction =
     matOpt.id === 'keep'
       ? '3. 100% BLANK SIGNBOARD FASCIA (ZERO TEXT): Completely remove ALL existing text, Chinese characters, phone numbers, and logos from the main signboard fascia panel, leaving a completely clean, continuous, empty signboard surface in its exact original material, ribbed texture, and color.'
@@ -245,9 +269,16 @@ function buildDefaultRectifyPrompt(): string {
   ].join('\n')
 }
 
+function switchPromptLang(lang: 'zh' | 'en') {
+  if (promptLang.value === lang) return
+  promptLang.value = lang
+  promptManuallyEdited.value = false
+  customRectifyPrompt.value = buildDefaultRectifyPrompt(lang)
+}
+
 function resetRectifyPrompt() {
   promptManuallyEdited.value = false
-  customRectifyPrompt.value = buildDefaultRectifyPrompt()
+  customRectifyPrompt.value = buildDefaultRectifyPrompt(promptLang.value)
 }
 
 function clamp01(v: number): number {
@@ -627,19 +658,39 @@ function handleApply() {
           </div>
         </div>
 
-        <!-- 可编辑自定义 AI 矫正提示词（自动同步默认矫正与材质指令，支持自由追加） -->
+        <!-- 可编辑自定义 AI 矫正提示词（支持中英文切换与自由追加） -->
         <div class="prompt-bar">
           <div class="material-bar-head">
             <span>AI 矫正与换材质提示词（已自动填入默认指令，可直接追加你的额外要求）：</span>
-            <button
-              type="button"
-              class="reset-prompt-btn"
-              :disabled="rectifying"
-              @click="resetRectifyPrompt"
-            >
-              <RotateCcw :size="11" />
-              <span>恢复默认提示词</span>
-            </button>
+            <div class="prompt-head-actions">
+              <div class="lang-switch">
+                <button
+                  type="button"
+                  :class="{ active: promptLang === 'zh' }"
+                  :disabled="rectifying"
+                  @click="switchPromptLang('zh')"
+                >
+                  中文
+                </button>
+                <button
+                  type="button"
+                  :class="{ active: promptLang === 'en' }"
+                  :disabled="rectifying"
+                  @click="switchPromptLang('en')"
+                >
+                  English
+                </button>
+              </div>
+              <button
+                type="button"
+                class="reset-prompt-btn"
+                :disabled="rectifying"
+                @click="resetRectifyPrompt"
+              >
+                <RotateCcw :size="11" />
+                <span>恢复默认</span>
+              </button>
+            </div>
           </div>
           <textarea
             v-model="customRectifyPrompt"
@@ -949,6 +1000,36 @@ function handleApply() {
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid var(--border);
+}
+
+.prompt-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lang-switch {
+  display: inline-flex;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.lang-switch button {
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.lang-switch button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .reset-prompt-btn {
