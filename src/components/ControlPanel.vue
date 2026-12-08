@@ -1234,22 +1234,20 @@ onBeforeUnmount(() => {
           class="hidden"
           @change="handleSvgSelect"
         />
-        <div class="photo-btn-row">
-          <button class="upload-trigger" @click="svgInputRef?.click()">
-            <Upload :size="15" />
-            <span>{{ config.svgFileName ? `已加载：${config.svgFileName}` : '上传 .svg 矢量 Logo / 转曲文字' }}</span>
-          </button>
-          <button
-            v-if="config.svgContent"
-            type="button"
-            class="clear-bg-btn"
-            title="清除当前导入的 SVG 矢量标识"
-            @click="patch({ svgContent: undefined, svgFileName: undefined, svgOffsetX: 0, svgOffsetY: 0, scale: 1 })"
-          >
-            <Trash2 :size="13" />
-            <span>清除 SVG</span>
-          </button>
-        </div>
+        <button class="upload-trigger" @click="svgInputRef?.click()">
+          <Upload :size="15" />
+          <span>{{ config.svgFileName ? `已加载：${config.svgFileName}` : '上传 .svg 矢量 Logo / 转曲文字' }}</span>
+        </button>
+        <button
+          v-if="config.svgContent || config.svgFileName"
+          type="button"
+          class="clear-bg-btn clear-svg-full"
+          title="清除当前导入的 SVG 矢量标识"
+          @click="patch({ svgContent: undefined, svgFileName: undefined, svgOffsetX: 0, svgOffsetY: 0, scale: 1 })"
+        >
+          <Trash2 :size="13" />
+          <span>清除当前 SVG 矢量标识</span>
+        </button>
 
         <!-- SVG 实时无极缩放与上下左右移动 -->
         <div class="text-xform-card">
@@ -3374,6 +3372,12 @@ onBeforeUnmount(() => {
   border-color: #f87171;
   background: rgba(239, 68, 68, 0.22);
   color: #fecaca;
+}
+
+.clear-svg-full {
+  width: 100%;
+  justify-content: center;
+  height: 32px;
 }
 
 .field-head-row {
