@@ -193,7 +193,8 @@ export const DEFAULT_SIGNAGE_CONFIG: SignageConfig = {
     smoothness: 2,
     bevelMm: 2.5,
     faceStyle: 'soft-film-lightbox',
-    widthMeters: 4.2
+    widthMeters: 4.2,
+    blisterPanels: 3
   },
   photoScene: {
     streetSceneId: 'street-cafe',
@@ -753,19 +754,25 @@ export function buildVectorSignage(
   )
 
   if (config.sourceMode === 'image-3d' && loadedImage) {
-    if (config.image3d.faceStyle === 'soft-film-lightbox') {
+    const faceStyle = config.image3d.faceStyle
+    const width = Math.max(0.8, config.image3d.widthMeters || 3.8)
+    const imgW = loadedImage.naturalWidth || loadedImage.width || 16
+    const imgH = Math.max(1, loadedImage.naturalHeight || loadedImage.height || 9)
+    const height = width / (imgW / imgH)
+    const depth = Math.max(0.08, config.depthCm * 0.02)
+    const standoff = config.standoffCm * 0.014
+
+    if (faceStyle === 'soft-film-lightbox' || faceStyle === 'uv-knife-lightbox' || faceStyle === 'original-color') {
+      const isKnifeUv = faceStyle === 'uv-knife-lightbox'
       const lbGroup = new THREE.Group()
-      lbGroup.name = 'SoftFilmLightboxLayer'
+      lbGroup.name = isKnifeUv ? 'UvKnifeLightboxLayer' : 'SoftFilmLightboxLayer'
 
-      const width = Math.max(0.8, config.image3d.widthMeters || 3.8)
-      const imgW = loadedImage.naturalWidth || loadedImage.width || 16
-      const imgH = Math.max(1, loadedImage.naturalHeight || loadedImage.height || 9)
-      const height = width / (imgW / imgH)
-      const depth = Math.max(0.06, config.depthCm * 0.018)
-      const standoff = config.standoffCm * 0.014
-      const border = Math.max(0.022, Math.min(0.055, width * 0.012))
+      // 软膜灯箱：正面极窄卡布边（几乎无边），侧边有明显型材厚度
+      // UV刀刮布灯箱：外圈明显金属包边 + 正面压条凸起包边
+      const border = isKnifeUv
+        ? Math.max(0.045, Math.min(0.095, width * 0.024))
+        : Math.max(0.005, Math.min(0.012, width * 0.0028))
 
-      // 铝合金型材超窄灯箱外框与背箱
       const boxGeo = new THREE.BoxGeometry(width + border * 2, height + border * 2, depth)
       const boxMesh = new THREE.Mesh(boxGeo, shellMat)
       boxMesh.position.z = standoff + depth / 2
@@ -773,19 +780,39 @@ export function buildVectorSignage(
       boxMesh.receiveShadow = true
       lbGroup.add(boxMesh)
 
-      // 软膜 UV 画面（背面均匀打光，柔光亚面质感）
+      if (isKnifeUv) {
+        // 刀刮布灯箱正面四边金属包边压条（明显包边层次）
+        const lipDepth = 0.022
+        const lipZ = standoff + depth + lipDepth / 2
+        const topBotGeo = new THREE.BoxGeometry(width + border * 2, border, lipDepth)
+        const topLip = new THREE.Mesh(topBotGeo, shellMat)
+        topLip.position.set(0, height / 2 + border / 2, lipZ)
+        topLip.castShadow = true
+        const botLip = new THREE.Mesh(topBotGeo, shellMat)
+        botLip.position.set(0, -(height / 2 + border / 2), lipZ)
+        botLip.castShadow = true
+        const sideGeo = new THREE.BoxGeometry(border, height, lipDepth)
+        const leftLip = new THREE.Mesh(sideGeo, shellMat)
+        leftLip.position.set(-(width / 2 + border / 2), 0, lipZ)
+        leftLip.castShadow = true
+        const rightLip = new THREE.Mesh(sideGeo, shellMat)
+        rightLip.position.set(width / 2 + border / 2, 0, lipZ)
+        rightLip.castShadow = true
+        lbGroup.add(topLip, botLip, leftLip, rightLip)
+      }
+
       const imgTex = new THREE.Texture(loadedImage)
       imgTex.colorSpace = THREE.SRGBColorSpace
       imgTex.anisotropy = 8
       imgTex.needsUpdate = true
 
-      const baseEmissive = config.powerOn ? Math.min(2.2, config.ledIntensity * 1.05) : 0
+      const baseEmissive = config.powerOn ? Math.min(2.2, config.ledIntensity * (isKnifeUv ? 0.95 : 1.08)) : 0
       const filmMat = new THREE.MeshStandardMaterial({
         map: imgTex,
         emissive: config.powerOn ? new THREE.Color('#ffffff') : new THREE.Color('#000000'),
         emissiveMap: config.powerOn ? imgTex : null,
         emissiveIntensity: baseEmissive,
-        roughness: 0.42,
+        roughness: isKnifeUv ? 0.52 : 0.38,
         metalness: 0.0
       })
       if (config.powerOn) {
@@ -801,6 +828,170 @@ export function buildVectorSignage(
 
       if (config.powerOn) {
         addWallWashLight(lbGroup, '#fff8ee', config.ledIntensity * 1.15, standoff + depth + 0.5)
+      }
+      root.add(lbGroup)
+    } else if (faceStyle === 'blister-lightbox') {
+      // 吸塑灯箱：多块拼接分块 + 金属包边压条 + 亚克力吸塑鼓面 + 画面文字/Logo 立体吸塑凸起
+      const lbGroup = new THREE.Group()
+      lbGroup.name = 'BlisterLightboxLayer'
+
+      const panelCount = Math.max(1, Math.min(6, Math.round(config.image3d.blisterPanels ?? 3)))
+      const border = Math.max(0.04, Math.min(0.08, width * 0.02))
+      const seamWidth = Math.max(0.022, Math.min(0.04, width * 0.009))
+
+      // 金属底箱
+      const boxGeo = new THREE.BoxGeometry(width + border * 2, height + border * 2, depth)
+      const boxMesh = new THREE.Mesh(boxGeo, shellMat)
+      boxMesh.position.z = standoff + depth / 2
+      boxMesh.castShadow = true
+      boxMesh.receiveShadow = true
+      lbGroup.add(boxMesh)
+
+      // 外圈金属包边压条
+      const lipDepth = 0.024
+      const lipZ = standoff + depth + lipDepth / 2
+      const topBotGeo = new THREE.BoxGeometry(width + border * 2, border, lipDepth)
+      const topLip = new THREE.Mesh(topBotGeo, shellMat)
+      topLip.position.set(0, height / 2 + border / 2, lipZ)
+      const botLip = new THREE.Mesh(topBotGeo, shellMat)
+      botLip.position.set(0, -(height / 2 + border / 2), lipZ)
+      const sideGeo = new THREE.BoxGeometry(border, height, lipDepth)
+      const leftLip = new THREE.Mesh(sideGeo, shellMat)
+      leftLip.position.set(-(width / 2 + border / 2), 0, lipZ)
+      const rightLip = new THREE.Mesh(sideGeo, shellMat)
+      rightLip.position.set(width / 2 + border / 2, 0, lipZ)
+      lbGroup.add(topLip, botLip, leftLip, rightLip)
+
+      const imgTex = new THREE.Texture(loadedImage)
+      imgTex.colorSpace = THREE.SRGBColorSpace
+      imgTex.anisotropy = 8
+      imgTex.needsUpdate = true
+
+      const baseEmissive = config.powerOn ? Math.min(2.0, config.ledIntensity * 0.96) : 0
+      const panelMat = new THREE.MeshPhysicalMaterial({
+        map: imgTex,
+        emissive: config.powerOn ? new THREE.Color('#ffffff') : new THREE.Color('#000000'),
+        emissiveMap: config.powerOn ? imgTex : null,
+        emissiveIntensity: baseEmissive,
+        roughness: 0.16,
+        metalness: 0.02,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08
+      })
+      if (config.powerOn) {
+        panelMat.userData.isSignageLed = true
+        panelMat.userData.baseEmissive = baseEmissive
+        panelMat.userData.ptMultiplier = 3.4
+      }
+
+      // 逐块生成带倒角鼓面的吸塑面板 + 块间金属拼缝包边条
+      const totalSeamW = seamWidth * (panelCount - 1)
+      const singlePanelW = (width - totalSeamW) / panelCount
+      const panelDomeDepth = 0.022
+      const panelBevel = 0.014
+
+      for (let i = 0; i < panelCount; i++) {
+        const px = -width / 2 + singlePanelW / 2 + i * (singlePanelW + seamWidth)
+        const pw = Math.max(0.08, singlePanelW - panelBevel * 2)
+        const ph = Math.max(0.08, height - panelBevel * 2)
+
+        const rectShape = new THREE.Shape()
+        rectShape.moveTo(-pw / 2, -ph / 2)
+        rectShape.lineTo(pw / 2, -ph / 2)
+        rectShape.lineTo(pw / 2, ph / 2)
+        rectShape.lineTo(-pw / 2, ph / 2)
+        rectShape.closePath()
+
+        const pGeo = new THREE.ExtrudeGeometry(rectShape, {
+          depth: panelDomeDepth,
+          bevelEnabled: true,
+          bevelThickness: panelBevel,
+          bevelSize: panelBevel,
+          bevelSegments: 4
+        })
+        // 将每块面板的 UV 精确映射到整张灯箱图的对应横向区间
+        const pos = pGeo.attributes.position
+        const uv = pGeo.attributes.uv
+        for (let v = 0; v < pos.count; v++) {
+          const worldX = pos.getX(v) + px
+          const worldY = pos.getY(v)
+          const uCoord = (worldX + width / 2) / width
+          const vCoord = (worldY + height / 2) / height
+          uv.setXY(v, Math.max(0, Math.min(1, uCoord)), Math.max(0, Math.min(1, vCoord)))
+        }
+        uv.needsUpdate = true
+
+        const pMesh = new THREE.Mesh(pGeo, panelMat)
+        pMesh.position.set(px, 0, standoff + depth)
+        pMesh.castShadow = true
+        lbGroup.add(pMesh)
+
+        // 块间金属包边分隔压条
+        if (i < panelCount - 1) {
+          const seamX = -width / 2 + (i + 1) * singlePanelW + (i + 0.5) * seamWidth
+          const seamGeo = new THREE.BoxGeometry(seamWidth, height + border * 0.4, lipDepth + 0.01)
+          const seamMesh = new THREE.Mesh(seamGeo, shellMat)
+          seamMesh.position.set(seamX, 0, standoff + depth + (lipDepth + 0.01) / 2)
+          seamMesh.castShadow = true
+          lbGroup.add(seamMesh)
+        }
+      }
+
+      // 将画面中的文字/Logo 同步吸塑立体凸起（有明显吸塑厚度与圆润倒角）
+      const vectorized = vectorizeImageElementToShapes(loadedImage, {
+        cutoutMode: config.image3d.cutoutMode,
+        threshold: config.image3d.threshold,
+        invert: config.image3d.invert,
+        smoothness: config.image3d.smoothness,
+        targetWidth: width * 0.94
+      })
+      if (vectorized.shapes.length > 0 && vectorized.colorCanvas) {
+        const raisedTex = new THREE.CanvasTexture(vectorized.colorCanvas)
+        raisedTex.colorSpace = THREE.SRGBColorSpace
+        raisedTex.anisotropy = 8
+
+        const raisedEmissive = config.powerOn ? Math.min(2.2, config.ledIntensity * 1.12) : 0
+        const raisedMat = new THREE.MeshPhysicalMaterial({
+          map: raisedTex,
+          emissive: config.powerOn ? new THREE.Color('#ffffff') : new THREE.Color('#000000'),
+          emissiveMap: config.powerOn ? raisedTex : null,
+          emissiveIntensity: raisedEmissive,
+          roughness: 0.14,
+          metalness: 0.02,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.06
+        })
+        if (config.powerOn) {
+          raisedMat.userData.isSignageLed = true
+          raisedMat.userData.baseEmissive = raisedEmissive
+          raisedMat.userData.ptMultiplier = 3.8
+        }
+
+        const raisedDepth = Math.max(0.032, depth * 0.28)
+        const raisedBevel = Math.max(0.012, Math.min(0.028, (config.image3d.bevelMm || 3.5) * 0.005))
+        const raisedGeo = new THREE.ExtrudeGeometry(vectorized.shapes, {
+          depth: raisedDepth,
+          bevelEnabled: true,
+          bevelThickness: raisedBevel,
+          bevelSize: raisedBevel * 0.75,
+          bevelSegments: 5,
+          curveSegments: 10
+        })
+        normalizePlanarUV(
+          raisedGeo,
+          vectorized.minX,
+          vectorized.width,
+          vectorized.minY,
+          vectorized.height
+        )
+        const raisedMesh = new THREE.Mesh(raisedGeo, raisedMat)
+        raisedMesh.position.z = standoff + depth + panelDomeDepth + panelBevel * 0.85
+        raisedMesh.castShadow = true
+        lbGroup.add(raisedMesh)
+      }
+
+      if (config.powerOn) {
+        addWallWashLight(lbGroup, '#fff8ee', config.ledIntensity * 1.2, standoff + depth + 0.55)
       }
       root.add(lbGroup)
     } else {

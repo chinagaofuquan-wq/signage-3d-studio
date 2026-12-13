@@ -57,7 +57,12 @@ export type MountMode = 'wall' | 'ground'
 
 export type ImageCutoutMode = 'auto' | 'remove-white' | 'remove-black' | 'alpha'
 
-export type ImageFaceStyle = 'soft-film-lightbox' | 'original-color' | 'craft-only'
+export type ImageFaceStyle =
+  | 'soft-film-lightbox'
+  | 'uv-knife-lightbox'
+  | 'blister-lightbox'
+  | 'original-color'
+  | 'craft-only'
 
 export interface Image3DParams {
   imageDataUrl?: string
@@ -69,6 +74,8 @@ export interface Image3DParams {
   bevelMm: number // 0 ~ 8 mm
   faceStyle: ImageFaceStyle
   widthMeters: number // 1.5 ~ 6.5 m
+  /** 吸塑灯箱横向分块数量（1 ~ 6 块，默认 3 块） */
+  blisterPanels?: number
 }
 
 export interface PhotoSceneParams {

@@ -1226,9 +1226,9 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <!-- 灯箱呈现方式：软膜灯箱 / 吸塑UV立体灯箱 / 纯轮廓工艺 -->
+        <!-- 灯箱呈现方式：软膜灯箱 / UV刀刮布灯箱 / 吸塑灯箱 / 纯轮廓工艺 -->
         <div class="sub-label">灯箱类型</div>
-        <div class="quad-tabs" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
+        <div class="quad-tabs">
           <button
             :class="{ active: config.image3d.faceStyle === 'soft-film-lightbox' }"
             @click="setFaceStyle('soft-film-lightbox')"
@@ -1236,31 +1236,48 @@ onBeforeUnmount(() => {
             软膜灯箱
           </button>
           <button
-            :class="{ active: config.image3d.faceStyle === 'original-color' }"
-            @click="setFaceStyle('original-color')"
+            :class="{ active: config.image3d.faceStyle === 'uv-knife-lightbox' }"
+            @click="setFaceStyle('uv-knife-lightbox')"
           >
-            吸塑/UV灯箱
+            UV刀刮布
+          </button>
+          <button
+            :class="{ active: config.image3d.faceStyle === 'blister-lightbox' }"
+            @click="setFaceStyle('blister-lightbox')"
+          >
+            吸塑灯箱
           </button>
           <button
             :class="{ active: config.image3d.faceStyle === 'craft-only' }"
             @click="setFaceStyle('craft-only')"
           >
-            纯轮廓工艺
+            纯轮廓字
           </button>
         </div>
 
         <p v-if="config.image3d.faceStyle === 'soft-film-lightbox'" class="tip">
-          软膜灯箱：完整保留上传画面，超窄金属外框 + 背面均匀透光打光，可在下方调节亮度、厚度与边框材质
+          软膜卡布灯箱：正面极窄边，侧边有铝合金型材厚度，背面均匀透光打光
+        </p>
+        <p v-else-if="config.image3d.faceStyle === 'uv-knife-lightbox'" class="tip">
+          UV 刀刮布灯箱：外圈带明显金属包边压条，画面均匀背打光，适合户外大型门头
+        </p>
+        <p v-else-if="config.image3d.faceStyle === 'blister-lightbox'" class="tip">
+          吸塑灯箱：多块分块拼接 + 金属包边压条 + 画面文字/Logo 立体吸塑凸起厚度
         </p>
 
-        <!-- 实时抠图预览框（仅抠图立体模式显示） -->
-        <div v-if="cutoutPreviewUrl && config.image3d.faceStyle !== 'soft-film-lightbox'" class="cutout-preview">
+        <!-- 实时抠图预览框（仅吸塑立体凸起或纯轮廓模式显示） -->
+        <div
+          v-if="cutoutPreviewUrl && (config.image3d.faceStyle === 'blister-lightbox' || config.image3d.faceStyle === 'craft-only')"
+          class="cutout-preview"
+        >
           <img :src="cutoutPreviewUrl" alt="抠图轮廓预览" />
-          <span class="cutout-badge">高亮区 = 3D 挤出实体</span>
+          <span class="cutout-badge">{{
+            config.image3d.faceStyle === 'blister-lightbox' ? '高亮区 = 吸塑立体凸起字' : '高亮区 = 3D 挤出实体'
+          }}</span>
         </div>
 
-        <!-- 去底模式（仅抠图立体模式显示） -->
-        <template v-if="config.image3d.faceStyle !== 'soft-film-lightbox'">
+        <!-- 去底模式（仅吸塑立体凸起或纯轮廓模式显示） -->
+        <template v-if="config.image3d.faceStyle === 'blister-lightbox' || config.image3d.faceStyle === 'craft-only'">
           <div class="sub-label">智能抠图去底模式</div>
           <div class="quad-tabs">
             <button
@@ -1284,7 +1301,22 @@ onBeforeUnmount(() => {
         </template>
 
         <div class="sliders">
-          <template v-if="config.image3d.faceStyle !== 'soft-film-lightbox'">
+          <label v-if="config.image3d.faceStyle === 'blister-lightbox'" class="slider-item">
+            <div class="slider-head">
+              <span>吸塑分块数量（带包边拼缝）</span>
+              <strong>{{ config.image3d.blisterPanels ?? 3 }} 块</strong>
+            </div>
+            <input
+              type="range"
+              min="1"
+              max="6"
+              step="1"
+              :value="config.image3d.blisterPanels ?? 3"
+              @input="patchImg({ blisterPanels: Number(($event.target as HTMLInputElement).value) })"
+            />
+          </label>
+
+          <template v-if="config.image3d.faceStyle === 'blister-lightbox' || config.image3d.faceStyle === 'craft-only'">
             <label class="slider-item">
               <div class="slider-head">
                 <span>抠图阈值</span>
