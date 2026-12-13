@@ -98,7 +98,7 @@ const modelInputRef = ref<HTMLInputElement | null>(null)
 
 const SOURCE_MODES: Array<{ id: SignageSourceMode; label: string }> = [
   { id: 'text', label: '发光字' },
-  { id: 'image-3d', label: '图片建模' },
+  { id: 'image-3d', label: '灯箱' },
   { id: 'svg', label: 'SVG' },
   { id: 'pylon', label: '堡垒' },
   { id: 'model', label: '3D模型' }
@@ -1221,105 +1221,119 @@ onBeforeUnmount(() => {
           <button class="upload-trigger" @click="logoImgInputRef?.click()">
             <Upload :size="14" />
             <span>{{
-              config.image3d.fileName ? `更换图片：${config.image3d.fileName}` : '上传 PNG / JPG Logo 图片转 3D'
+              config.image3d.fileName ? `更换灯箱图：${config.image3d.fileName}` : '上传灯箱画面 / Logo 图片 (PNG / JPG)'
             }}</span>
           </button>
         </div>
 
-        <!-- 实时抠图预览框 -->
-        <div v-if="cutoutPreviewUrl" class="cutout-preview">
-          <img :src="cutoutPreviewUrl" alt="抠图轮廓预览" />
-          <span class="cutout-badge">高亮区 = 3D 挤出实体</span>
-        </div>
-
-        <!-- 正面呈现模式：彩色贴图灯箱 vs 5 大纯轮廓工艺 -->
-        <div class="sub-label">正面呈现方式</div>
-        <div class="dual-tabs">
+        <!-- 灯箱呈现方式：软膜灯箱 / 吸塑UV立体灯箱 / 纯轮廓工艺 -->
+        <div class="sub-label">灯箱类型</div>
+        <div class="quad-tabs" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
+          <button
+            :class="{ active: config.image3d.faceStyle === 'soft-film-lightbox' }"
+            @click="setFaceStyle('soft-film-lightbox')"
+          >
+            软膜灯箱
+          </button>
           <button
             :class="{ active: config.image3d.faceStyle === 'original-color' }"
             @click="setFaceStyle('original-color')"
           >
-            保留原图彩色（吸塑/UV灯箱）
+            吸塑/UV灯箱
           </button>
           <button
             :class="{ active: config.image3d.faceStyle === 'craft-only' }"
             @click="setFaceStyle('craft-only')"
           >
-            纯轮廓套用 5 大工艺
+            纯轮廓工艺
           </button>
         </div>
 
-        <!-- 去底模式 -->
-        <div class="sub-label">智能抠图去底模式</div>
-        <div class="quad-tabs">
-          <button
-            v-for="cm in CUTOUT_MODES"
-            :key="cm.id"
-            :class="{ active: config.image3d.cutoutMode === cm.id }"
-            @click="patchImg({ cutoutMode: cm.id })"
-          >
-            {{ cm.label }}
-          </button>
+        <p v-if="config.image3d.faceStyle === 'soft-film-lightbox'" class="tip">
+          软膜灯箱：完整保留上传画面，超窄金属外框 + 背面均匀透光打光，可在下方调节亮度、厚度与边框材质
+        </p>
+
+        <!-- 实时抠图预览框（仅抠图立体模式显示） -->
+        <div v-if="cutoutPreviewUrl && config.image3d.faceStyle !== 'soft-film-lightbox'" class="cutout-preview">
+          <img :src="cutoutPreviewUrl" alt="抠图轮廓预览" />
+          <span class="cutout-badge">高亮区 = 3D 挤出实体</span>
         </div>
 
-        <label class="check-row">
-          <input
-            type="checkbox"
-            :checked="config.image3d.invert"
-            @change="patchImg({ invert: ($event.target as HTMLInputElement).checked })"
-          />
-          <span>反转前景 / 背景选区（镂空与实体互换）</span>
-        </label>
+        <!-- 去底模式（仅抠图立体模式显示） -->
+        <template v-if="config.image3d.faceStyle !== 'soft-film-lightbox'">
+          <div class="sub-label">智能抠图去底模式</div>
+          <div class="quad-tabs">
+            <button
+              v-for="cm in CUTOUT_MODES"
+              :key="cm.id"
+              :class="{ active: config.image3d.cutoutMode === cm.id }"
+              @click="patchImg({ cutoutMode: cm.id })"
+            >
+              {{ cm.label }}
+            </button>
+          </div>
+
+          <label class="check-row">
+            <input
+              type="checkbox"
+              :checked="config.image3d.invert"
+              @change="patchImg({ invert: ($event.target as HTMLInputElement).checked })"
+            />
+            <span>反转前景 / 背景选区（镂空与实体互换）</span>
+          </label>
+        </template>
 
         <div class="sliders">
-          <label class="slider-item">
-            <div class="slider-head">
-              <span>抠图阈值</span>
-              <strong>{{ config.image3d.threshold }}</strong>
-            </div>
-            <input
-              type="range"
-              min="15"
-              max="245"
-              step="2"
-              :value="config.image3d.threshold"
-              @input="patchImg({ threshold: Number(($event.target as HTMLInputElement).value) })"
-            />
-          </label>
+          <template v-if="config.image3d.faceStyle !== 'soft-film-lightbox'">
+            <label class="slider-item">
+              <div class="slider-head">
+                <span>抠图阈值</span>
+                <strong>{{ config.image3d.threshold }}</strong>
+              </div>
+              <input
+                type="range"
+                min="15"
+                max="245"
+                step="2"
+                :value="config.image3d.threshold"
+                @input="patchImg({ threshold: Number(($event.target as HTMLInputElement).value) })"
+              />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-head">
+                <span>轮廓平滑度</span>
+                <strong>{{ config.image3d.smoothness }} 级</strong>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="5"
+                step="1"
+                :value="config.image3d.smoothness"
+                @input="patchImg({ smoothness: Number(($event.target as HTMLInputElement).value) })"
+              />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-head">
+                <span>立体倒角圆润度</span>
+                <strong>{{ config.image3d.bevelMm.toFixed(1) }} mm</strong>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="8"
+                step="0.5"
+                :value="config.image3d.bevelMm"
+                @input="patchImg({ bevelMm: Number(($event.target as HTMLInputElement).value) })"
+              />
+            </label>
+          </template>
 
           <label class="slider-item">
             <div class="slider-head">
-              <span>轮廓平滑度</span>
-              <strong>{{ config.image3d.smoothness }} 级</strong>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="5"
-              step="1"
-              :value="config.image3d.smoothness"
-              @input="patchImg({ smoothness: Number(($event.target as HTMLInputElement).value) })"
-            />
-          </label>
-
-          <label class="slider-item">
-            <div class="slider-head">
-              <span>立体倒角圆润度</span>
-              <strong>{{ config.image3d.bevelMm.toFixed(1) }} mm</strong>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="8"
-              step="0.5"
-              :value="config.image3d.bevelMm"
-              @input="patchImg({ bevelMm: Number(($event.target as HTMLInputElement).value) })"
-            />
-          </label>
-
-          <label class="slider-item">
-            <div class="slider-head">
-              <span>3D 标识物理宽度</span>
+              <span>{{ config.image3d.faceStyle === 'soft-film-lightbox' ? '灯箱物理宽度' : '3D 标识物理宽度' }}</span>
               <strong>{{ config.image3d.widthMeters.toFixed(1) }} m</strong>
             </div>
             <input

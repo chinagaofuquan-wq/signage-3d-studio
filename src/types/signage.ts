@@ -57,7 +57,7 @@ export type MountMode = 'wall' | 'ground'
 
 export type ImageCutoutMode = 'auto' | 'remove-white' | 'remove-black' | 'alpha'
 
-export type ImageFaceStyle = 'original-color' | 'craft-only'
+export type ImageFaceStyle = 'soft-film-lightbox' | 'original-color' | 'craft-only'
 
 export interface Image3DParams {
   imageDataUrl?: string

@@ -192,7 +192,7 @@ export const DEFAULT_SIGNAGE_CONFIG: SignageConfig = {
     invert: false,
     smoothness: 2,
     bevelMm: 2.5,
-    faceStyle: 'original-color',
+    faceStyle: 'soft-film-lightbox',
     widthMeters: 4.2
   },
   photoScene: {
@@ -753,14 +753,66 @@ export function buildVectorSignage(
   )
 
   if (config.sourceMode === 'image-3d' && loadedImage) {
-    const vectorized = vectorizeImageElementToShapes(loadedImage, {
-      cutoutMode: config.image3d.cutoutMode,
-      threshold: config.image3d.threshold,
-      invert: config.image3d.invert,
-      smoothness: config.image3d.smoothness,
-      targetWidth: config.image3d.widthMeters
-    })
-    root.add(buildCraftLayer(vectorized, config, shellMat, ledMat, { includeWashLight: true }))
+    if (config.image3d.faceStyle === 'soft-film-lightbox') {
+      const lbGroup = new THREE.Group()
+      lbGroup.name = 'SoftFilmLightboxLayer'
+
+      const width = Math.max(0.8, config.image3d.widthMeters || 3.8)
+      const imgW = loadedImage.naturalWidth || loadedImage.width || 16
+      const imgH = Math.max(1, loadedImage.naturalHeight || loadedImage.height || 9)
+      const height = width / (imgW / imgH)
+      const depth = Math.max(0.06, config.depthCm * 0.018)
+      const standoff = config.standoffCm * 0.014
+      const border = Math.max(0.022, Math.min(0.055, width * 0.012))
+
+      // 铝合金型材超窄灯箱外框与背箱
+      const boxGeo = new THREE.BoxGeometry(width + border * 2, height + border * 2, depth)
+      const boxMesh = new THREE.Mesh(boxGeo, shellMat)
+      boxMesh.position.z = standoff + depth / 2
+      boxMesh.castShadow = true
+      boxMesh.receiveShadow = true
+      lbGroup.add(boxMesh)
+
+      // 软膜 UV 画面（背面均匀打光，柔光亚面质感）
+      const imgTex = new THREE.Texture(loadedImage)
+      imgTex.colorSpace = THREE.SRGBColorSpace
+      imgTex.anisotropy = 8
+      imgTex.needsUpdate = true
+
+      const baseEmissive = config.powerOn ? Math.min(2.2, config.ledIntensity * 1.05) : 0
+      const filmMat = new THREE.MeshStandardMaterial({
+        map: imgTex,
+        emissive: config.powerOn ? new THREE.Color('#ffffff') : new THREE.Color('#000000'),
+        emissiveMap: config.powerOn ? imgTex : null,
+        emissiveIntensity: baseEmissive,
+        roughness: 0.42,
+        metalness: 0.0
+      })
+      if (config.powerOn) {
+        filmMat.userData.isSignageLed = true
+        filmMat.userData.baseEmissive = baseEmissive
+        filmMat.userData.ptMultiplier = 3.6
+      }
+
+      const filmGeo = new THREE.PlaneGeometry(width, height)
+      const filmMesh = new THREE.Mesh(filmGeo, filmMat)
+      filmMesh.position.z = standoff + depth + 0.004
+      lbGroup.add(filmMesh)
+
+      if (config.powerOn) {
+        addWallWashLight(lbGroup, '#fff8ee', config.ledIntensity * 1.15, standoff + depth + 0.5)
+      }
+      root.add(lbGroup)
+    } else {
+      const vectorized = vectorizeImageElementToShapes(loadedImage, {
+        cutoutMode: config.image3d.cutoutMode,
+        threshold: config.image3d.threshold,
+        invert: config.image3d.invert,
+        smoothness: config.image3d.smoothness,
+        targetWidth: config.image3d.widthMeters
+      })
+      root.add(buildCraftLayer(vectorized, config, shellMat, ledMat, { includeWashLight: true }))
+    }
   } else if (config.sourceMode === 'svg') {
     const layers =
       config.svgLayers && config.svgLayers.length > 0

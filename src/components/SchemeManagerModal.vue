@@ -84,7 +84,7 @@ function formatTime(ts: number): string {
 
 function modeLabel(mode: SignageConfig['sourceMode']): string {
   if (mode === 'svg') return 'SVG 矢量'
-  if (mode === 'image-3d') return '图片建模'
+  if (mode === 'image-3d') return '灯箱'
   if (mode === 'pylon') return '精神堡垒'
   if (mode === 'model') return '3D 模型'
   return '立体发光字'
