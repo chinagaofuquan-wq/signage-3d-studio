@@ -34,9 +34,13 @@ export type WallMaterialType =
 
 export type SignageCraftType =
   | 'front-lit'
+  | 'trim-lit'
+  | 'blister-lit'
   | 'back-lit'
   | 'mini-lit'
   | 'neon'
+  | 'pvc-letter'
+  | 'crystal-letter'
   | 'metal-solid'
 
 export type ShellFinishType =

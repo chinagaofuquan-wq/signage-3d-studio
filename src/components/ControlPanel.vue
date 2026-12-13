@@ -114,8 +114,12 @@ const CUTOUT_MODES: Array<{ id: ImageCutoutMode; label: string }> = [
 const CRAFT_OPTIONS: Array<{ id: SignageCraftType; label: string; desc: string }> = [
   { id: 'back-lit', label: '背发光字', desc: '不锈钢壳 · 墙面光晕' },
   { id: 'front-lit', label: '正面无边字', desc: '树脂/亚克力正面亮' },
+  { id: 'trim-lit', label: '包边发光字', desc: '金属包边 · 经典正面亮' },
+  { id: 'blister-lit', label: '吸塑发光字', desc: '高鼓面亚克力 · 立体透光' },
   { id: 'mini-lit', label: '迷你双面字', desc: '斜边精雕 · 正背双亮' },
   { id: 'neon', label: '柔性霓虹灯', desc: '亚克力背板 · 立体灯管' },
+  { id: 'pvc-letter', label: 'PVC字', desc: '雪弗板雕刻 · 哑光不发光' },
+  { id: 'crystal-letter', label: '水晶字', desc: '透明水晶底 · 高光贴面' },
   { id: 'metal-solid', label: '精工金属字', desc: '实心拉丝 · 不发光' }
 ]
 

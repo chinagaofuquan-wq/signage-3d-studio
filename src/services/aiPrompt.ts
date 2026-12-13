@@ -48,9 +48,17 @@ const CRAFT_EN: Record<SignageConfig['craft'], string> = {
     'halo-lit brushed metal channel letters mounted on stainless standoff pins, casting a soft realistic warm LED backlight glow across the wall behind each stroke',
   'front-lit':
     'trimless front-lit acrylic resin LED channel letters with crisp luminous faces and metallic side returns',
+  'trim-lit':
+    'classic stainless-steel trim-cap front-lit LED channel letters with a distinct brushed metal rim framing the evenly glowing acrylic face',
+  'blister-lit':
+    'vacuum-formed domed blister acrylic front-lit LED channel letters with glossy pillowed 3D translucent faces and metallic side returns',
   'mini-lit':
     'precision CNC-carved acrylic mini illuminated letters glowing smoothly on both front bevels and back edges',
   neon: 'custom 3D flexible LED neon sign mounted on a clear acrylic backboard with brushed stainless standoff bolts and vivid luminous glow tubes',
+  'pvc-letter':
+    'CNC-routed matte PVC chevron board 3D dimensional letters with clean crisp flat edges and non-illuminated satin finish',
+  'crystal-letter':
+    'laser-cut crystal acrylic 3D letters featuring a thick transparent refractive clear acrylic base and a glossy colored acrylic top face (non-illuminated)',
   'metal-solid':
     'precision fabricated solid brushed metal 3D dimensional letters with sharp beveled edges and subtle architectural spotlight highlights (non-illuminated)'
 }
@@ -58,8 +66,12 @@ const CRAFT_EN: Record<SignageConfig['craft'], string> = {
 const CRAFT_ZH: Record<SignageConfig['craft'], string> = {
   'back-lit': '精品不锈钢背发光立体字（带金属离墙支脚螺柱，字后向墙面投射细腻柔和的背打光晕）',
   'front-lit': '高端正面无边树脂发光字（正面均匀通透发光，侧面精密金属围边）',
+  'trim-lit': '经典不锈钢包边发光字（外圈清晰金属包边，内嵌均匀透光亚克力正面发光）',
+  'blister-lit': '立体鼓面吸塑发光字（高鼓面圆润透光吸塑亚克力面壳，饱满立体发光效果）',
   'mini-lit': '斜边精雕亚克力迷你双面发光字（正面与背面双面柔和出光）',
   neon: '高透亚克力背板立体柔性霓虹灯牌（四角不锈钢广告钉固定，高饱和发光灯管）',
+  'pvc-letter': '精密雕刻 PVC 雪弗板立体字（哑光洁净质感，直边切割，不发光）',
+  'crystal-letter': '高透有机玻璃水晶字（底层透明折射水晶底 + 顶层高光彩色亚克力贴面，不发光）',
   'metal-solid': '精工实心拉丝金属立体字（不发光，凸显倒角金属光泽与顶射灯光影）'
 }
 

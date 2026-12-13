@@ -36,8 +36,12 @@ export interface AutoDraftPayload {
 const CRAFT_LABELS: Record<SignageConfig['craft'], string> = {
   'back-lit': '背发光字',
   'front-lit': '正面无边字',
+  'trim-lit': '包边发光字',
+  'blister-lit': '吸塑发光字',
   'mini-lit': '迷你双面字',
   neon: '柔性霓虹灯',
+  'pvc-letter': 'PVC字',
+  'crystal-letter': '水晶字',
   'metal-solid': '精工金属字'
 }
 

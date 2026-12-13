@@ -24,8 +24,12 @@ const RESOLUTION_MAP: Record<RenderResolutionKey, { w: number; h: number; label:
 const CRAFT_LABEL: Record<SignageConfig['craft'], string> = {
   'back-lit': '不锈钢背发光字',
   'front-lit': '无边正面发光字',
+  'trim-lit': '不锈钢包边发光字',
+  'blister-lit': '立体吸塑发光字',
   'mini-lit': '斜边迷你双面字',
   neon: '亚克力柔性霓虹灯',
+  'pvc-letter': 'PVC雕刻立体字',
+  'crystal-letter': '高透亚克力水晶字',
   'metal-solid': '精工实心金属字'
 }
 

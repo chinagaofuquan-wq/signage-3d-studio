@@ -367,7 +367,11 @@ function buildCraftLayer(
 
     const isFrontLit =
       config.powerOn &&
-      (config.craft === 'front-lit' || config.craft === 'mini-lit' || config.craft === 'neon')
+      (config.craft === 'front-lit' ||
+        config.craft === 'trim-lit' ||
+        config.craft === 'blister-lit' ||
+        config.craft === 'mini-lit' ||
+        config.craft === 'neon')
     const baseEmissive = isFrontLit ? Math.min(1.65, config.ledIntensity * 0.9) : 0
 
     const colorFaceMat = new THREE.MeshStandardMaterial({
@@ -446,6 +450,143 @@ function buildCraftLayer(
     if (config.powerOn && options.includeWashLight) {
       addWallWashLight(layer, config.ledColor, config.ledIntensity * 1.1, standoff + depth + 0.45)
     }
+  } else if (config.craft === 'trim-lit') {
+    // 包边发光字：外圈明显金属包边 + 内嵌均匀亚克力发光面板
+    const trimGeo = new THREE.ExtrudeGeometry(shapes, {
+      depth,
+      bevelEnabled: true,
+      bevelThickness: 0.018,
+      bevelSize: 0.022,
+      bevelSegments: 2,
+      curveSegments: 10
+    })
+    const trimMesh = new THREE.Mesh(trimGeo, shellMat)
+    trimMesh.position.z = standoff
+    trimMesh.castShadow = true
+    trimMesh.receiveShadow = true
+    layer.add(trimMesh)
+
+    const faceGeo = new THREE.ExtrudeGeometry(shapes, {
+      depth: 0.014,
+      bevelEnabled: false,
+      curveSegments: 10
+    })
+    const faceMesh = new THREE.Mesh(faceGeo, ledMat)
+    faceMesh.position.z = standoff + depth + 0.008
+    layer.add(faceMesh)
+
+    if (config.powerOn && options.includeWashLight) {
+      addWallWashLight(layer, config.ledColor, config.ledIntensity * 1.05, standoff + depth + 0.45)
+    }
+  } else if (config.craft === 'blister-lit') {
+    // 吸塑发光字：金属围边底盒 + 高鼓面圆润透光吸塑亚克力面壳
+    const baseDepth = depth * 0.62
+    const domeDepth = depth * 0.38
+    const boxGeo = new THREE.ExtrudeGeometry(shapes, {
+      depth: baseDepth,
+      bevelEnabled: true,
+      bevelThickness: 0.01,
+      bevelSize: 0.012,
+      bevelSegments: 2,
+      curveSegments: 10
+    })
+    const boxMesh = new THREE.Mesh(boxGeo, shellMat)
+    boxMesh.position.z = standoff
+    boxMesh.castShadow = true
+    boxMesh.receiveShadow = true
+    layer.add(boxMesh)
+
+    const blisterGeo = new THREE.ExtrudeGeometry(shapes, {
+      depth: domeDepth,
+      bevelEnabled: true,
+      bevelThickness: Math.max(0.036, depth * 0.26),
+      bevelSize: Math.max(0.022, depth * 0.13),
+      bevelSegments: 6,
+      curveSegments: 12
+    })
+    const blisterMesh = new THREE.Mesh(blisterGeo, ledMat)
+    blisterMesh.position.z = standoff + baseDepth
+    blisterMesh.castShadow = true
+    layer.add(blisterMesh)
+
+    if (config.powerOn && options.includeWashLight) {
+      addWallWashLight(layer, config.ledColor, config.ledIntensity * 1.2, standoff + depth + 0.48)
+    }
+  } else if (config.craft === 'pvc-letter') {
+    // PVC 雕刻字：哑光雪弗板质感、干脆直边切割、不发光
+    const pvcColor =
+      config.shellFinish === 'matte-black'
+        ? '#1f232b'
+        : config.shellFinish === 'matte-white'
+          ? '#f3f5f8'
+          : shellMat.color.getStyle()
+    const pvcMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(pvcColor),
+      roughness: 0.74,
+      metalness: 0.02
+    })
+    const pvcGeo = new THREE.ExtrudeGeometry(shapes, {
+      depth,
+      bevelEnabled: true,
+      bevelThickness: 0.005,
+      bevelSize: 0.004,
+      bevelSegments: 1,
+      curveSegments: 10
+    })
+    const pvcMesh = new THREE.Mesh(pvcGeo, pvcMat)
+    pvcMesh.position.z = standoff
+    pvcMesh.castShadow = true
+    pvcMesh.receiveShadow = true
+    layer.add(pvcMesh)
+  } else if (config.craft === 'crystal-letter') {
+    // 水晶字：底层高透有机玻璃水晶底 + 顶层高光彩色亚克力贴面（不发光）
+    const baseDepth = Math.max(0.04, depth * 0.82)
+    const capDepth = Math.max(0.012, depth * 0.18)
+
+    const crystalBaseMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#eef7ff'),
+      transparent: true,
+      opacity: 0.42,
+      roughness: 0.05,
+      metalness: 0.04,
+      clearcoat: 1,
+      clearcoatRoughness: 0.03,
+      reflectivity: 0.95
+    })
+    const crystalBaseGeo = new THREE.ExtrudeGeometry(shapes, {
+      depth: baseDepth,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.006,
+      bevelSegments: 2,
+      curveSegments: 12
+    })
+    const crystalBaseMesh = new THREE.Mesh(crystalBaseGeo, crystalBaseMat)
+    crystalBaseMesh.position.z = standoff
+    crystalBaseMesh.castShadow = true
+    crystalBaseMesh.receiveShadow = true
+    layer.add(crystalBaseMesh)
+
+    const capMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(config.ledColor || '#f8fafc'),
+      roughness: 0.12,
+      metalness: 0.06,
+      clearcoat: 1,
+      clearcoatRoughness: 0.04
+    })
+    const capGeo = new THREE.ExtrudeGeometry(shapes, {
+      depth: capDepth,
+      bevelEnabled: true,
+      bevelThickness: 0.006,
+      bevelSize: 0.005,
+      bevelSegments: 2,
+      curveSegments: 12
+    })
+    const capMesh = new THREE.Mesh(capGeo, capMat)
+    capMesh.position.z = standoff + baseDepth
+    capMesh.castShadow = true
+    capMesh.receiveShadow = true
+    layer.add(capMesh)
   } else if (config.craft === 'back-lit') {
     const shellGeo = new THREE.ExtrudeGeometry(shapes, {
       depth,
