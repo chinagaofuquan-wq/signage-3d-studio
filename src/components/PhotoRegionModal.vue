@@ -291,7 +291,9 @@ function clamp01(v: number): number {
 function buildQuadFromParams(p: PhotoSceneParams): Point2D[] {
   const aspect = Math.max(0.6, Math.min(2.6, p.aspectRatio || 16 / 9))
   const w = Math.max(0.12, Math.min(0.9, p.boxWidth || 0.5))
-  const h = Math.min(0.42, Math.max(0.12, w * 0.4))
+  const h = p.boxHeight
+    ? Math.max(0.05, Math.min(0.92, p.boxHeight))
+    : Math.min(0.42, Math.max(0.12, w * 0.4))
   const yawFactor = Math.max(-0.32, Math.min(0.32, (p.yawDeg || 0) / 145))
   const pitchFactor = Math.max(-0.28, Math.min(0.28, (p.pitchDeg || 0) / 120))
   const rollRad = ((p.rollDeg || 0) * Math.PI) / 180
@@ -397,10 +399,16 @@ const solvedParams = computed(() => {
   const cosYaw = Math.max(0.55, Math.cos((yawDeg * Math.PI) / 180))
   const boxWidth = Math.max(0.1, Math.min(0.95, avgSpanNorm / cosYaw))
 
+  // 垂直视觉高度 + 俯仰余弦补偿，确保灯箱导入时精确贴合选区上下边缘
+  const avgHeightNorm = (leftH + rightH) / 2
+  const cosPitch = Math.max(0.55, Math.cos((pitchDeg * Math.PI) / 180))
+  const boxHeight = Math.max(0.05, Math.min(0.95, avgHeightNorm / cosPitch))
+
   return {
     boxX: Number(center.x.toFixed(3)),
     boxY: Number(center.y.toFixed(3)),
     boxWidth: Number(boxWidth.toFixed(3)),
+    boxHeight: Number(boxHeight.toFixed(3)),
     yawDeg,
     pitchDeg,
     rollDeg

@@ -455,8 +455,49 @@ function handleUpdateImage3d(patch: Partial<Image3DParams>) {
   }, 60)
 }
 
+const PHOTO_REGION_MEMORY_KEY = 'signage3d_photo_region_memory_v1'
+
+type SavedRegionMemory = Pick<
+  PhotoSceneParams,
+  'boxX' | 'boxY' | 'boxWidth' | 'boxHeight' | 'yawDeg' | 'pitchDeg' | 'rollDeg'
+>
+
+function savePhotoRegionMemory(fileName: string | undefined, ps: PhotoSceneParams) {
+  try {
+    const raw = localStorage.getItem(PHOTO_REGION_MEMORY_KEY)
+    const map: Record<string, SavedRegionMemory> = raw ? JSON.parse(raw) : {}
+    const entry: SavedRegionMemory = {
+      boxX: ps.boxX,
+      boxY: ps.boxY,
+      boxWidth: ps.boxWidth,
+      boxHeight: ps.boxHeight,
+      yawDeg: ps.yawDeg,
+      pitchDeg: ps.pitchDeg,
+      rollDeg: ps.rollDeg
+    }
+    if (fileName) map[fileName] = entry
+    map.__last__ = entry
+    localStorage.setItem(PHOTO_REGION_MEMORY_KEY, JSON.stringify(map))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function loadPhotoRegionMemory(fileName?: string): SavedRegionMemory | null {
+  try {
+    const raw = localStorage.getItem(PHOTO_REGION_MEMORY_KEY)
+    if (!raw) return null
+    const map: Record<string, SavedRegionMemory> = JSON.parse(raw)
+    if (fileName && map[fileName]) return map[fileName]
+    return null
+  } catch {
+    return null
+  }
+}
+
 function handleUpdatePhotoScene(patch: Partial<PhotoSceneParams>) {
   Object.assign(config.photoScene, patch)
+  savePhotoRegionMemory(config.photoScene.fileName, config.photoScene)
   engineRef.value?.applyConfig(cloneConfig(), false)
 }
 
@@ -494,9 +535,20 @@ async function handleUploadLogoImage(file: File) {
     config.sourceMode = 'image-3d'
     config.image3d.imageDataUrl = dataUrl
     config.image3d.fileName = file.name
+    const isPhotoLightbox =
+      (config.sceneType === 'photo-scene' || config.sceneType === 'lobby') &&
+      config.image3d.faceStyle !== 'craft-only'
+    if (isPhotoLightbox) {
+      // 导入灯箱图时自动复位缩放为 100%，直接严丝合缝贴合已记忆的门头选区
+      config.scale = 1
+    }
     updateCutoutPreview()
     engineRef.value.applyConfig(cloneConfig(), false)
-    showToast(`已将「${file.name}」自动抠图建模为 3D 立体标识`)
+    showToast(
+      isPhotoLightbox && config.photoScene.boxHeight
+        ? `已导入灯箱图「${file.name}」，并自动贴合已记忆的门头选区`
+        : `已导入「${file.name}」生成 3D 灯箱`
+    )
   } catch (err) {
     showToast(err instanceof Error ? err.message : '图片转 3D 建模失败')
   }
@@ -520,13 +572,20 @@ async function handleUploadPhotoScene(file: File) {
     config.photoScene.photoDataUrl = dataUrl
     config.photoScene.fileName = file.name
     config.photoScene.aspectRatio = aspectRatio
-    engineRef.value.applyConfig(cloneConfig(), true)
-    photoRegionVisible.value = true
-    showToast(
-      keepSignageMode
-        ? `已导入标识实拍图「${file.name}」，请框选标牌/标志安装区`
-        : `已导入现场实拍图「${file.name}」，请框选门头招牌安装区`
-    )
+    const remembered = loadPhotoRegionMemory(file.name)
+    if (remembered) {
+      Object.assign(config.photoScene, remembered)
+      engineRef.value.applyConfig(cloneConfig(), true)
+      showToast(`已导入「${file.name}」，并自动恢复上次记忆的门头选区（如需微调可点「框选招牌区」）`)
+    } else {
+      engineRef.value.applyConfig(cloneConfig(), true)
+      photoRegionVisible.value = true
+      showToast(
+        keepSignageMode
+          ? `已导入标识实拍图「${file.name}」，请框选标牌/标志安装区`
+          : `已导入现场实拍图「${file.name}」，请框选门头招牌安装区`
+      )
+    }
   } catch (err) {
     showToast(err instanceof Error ? err.message : '导入现场照片失败')
   }

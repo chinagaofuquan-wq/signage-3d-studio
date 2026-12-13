@@ -95,6 +95,8 @@ export interface PhotoSceneParams {
   boxX: number // 中心 X (0.1 ~ 0.9)
   boxY: number // 中心 Y (0.1 ~ 0.9，从上往下)
   boxWidth: number // 宽度占比 (0.12 ~ 0.9)
+  /** 框选招牌区域的归一化高度占比 (0.05 ~ 0.95，灯箱导入自动贴合选区高宽) */
+  boxHeight?: number
   /** 三轴透视贴合微调（度） */
   yawDeg: number // -35 ~ +35
   pitchDeg: number // -20 ~ +20

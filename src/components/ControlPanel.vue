@@ -1218,6 +1218,16 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
+        <button
+          v-if="(config.sceneType === 'photo-scene' || config.sceneType === 'lobby') && config.image3d.faceStyle !== 'craft-only'"
+          type="button"
+          class="upload-trigger"
+          style="margin-top: 6px; border-color: rgba(245, 194, 107, 0.45); color: #f6d38b; background: rgba(245, 194, 107, 0.1)"
+          @click="patch({ scale: 1 })"
+        >
+          <span>✨ 一键贴合门头选区</span>
+        </button>
+
         <!-- 灯箱呈现方式：软膜灯箱 / UV刀刮布灯箱 / 吸塑灯箱 / 纯轮廓工艺 -->
         <div class="sub-label">灯箱类型</div>
         <div class="quad-tabs">

@@ -561,7 +561,28 @@ export class SignageEngine {
       this.signageGroup.position.set(anchorX, anchorY, zOffset)
       this.signageGroup.rotation.order = 'YXZ'
       this.signageGroup.rotation.set(pitchRad, yawRad, rollRad)
-      this.signageGroup.scale.setScalar(fitScale)
+
+      // 灯箱模式 + 已框选门头区域高度：按选区宽/高精确贴合，导入图片即严丝合缝铺满选区
+      const logoImg = this.getLoadedLogoImage()
+      const isLightboxAutoFit =
+        !usingCarrierModel &&
+        config.sourceMode === 'image-3d' &&
+        config.image3d.faceStyle !== 'craft-only' &&
+        Boolean(ps.boxHeight && ps.boxHeight > 0.04) &&
+        Boolean(logoImg)
+
+      if (isLightboxAutoFit && logoImg && ps.boxHeight) {
+        const imgW = logoImg.naturalWidth || logoImg.width || 16
+        const imgH = Math.max(1, logoImg.naturalHeight || logoImg.height || 9)
+        const baseW = Math.max(0.8, config.image3d.widthMeters || 3.8)
+        const baseH = baseW / (imgW / imgH)
+        const targetH = wallH * ps.boxHeight
+        const fitScaleX = Math.max(0.01, (targetSpan / baseW) * safeScale) * depthComp
+        const fitScaleY = Math.max(0.01, (targetH / baseH) * safeScale) * depthComp
+        this.signageGroup.scale.set(fitScaleX, fitScaleY, fitScaleX)
+      } else {
+        this.signageGroup.scale.setScalar(fitScale)
+      }
       return
     }
 
