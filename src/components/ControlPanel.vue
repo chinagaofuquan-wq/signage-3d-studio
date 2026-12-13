@@ -1254,7 +1254,7 @@ onBeforeUnmount(() => {
           UV 刀刮布灯箱：外圈带明显金属包边压条，画面均匀背打光，适合户外大型门头
         </p>
         <p v-else-if="config.image3d.faceStyle === 'blister-lightbox'" class="tip">
-          吸塑灯箱：多块分块拼接 + 金属包边压条 + 画面文字/Logo 立体吸塑凸起厚度
+          吸塑灯箱：外圈金属包边 + 多块亚克力鼓面无缝拼接（块间无压条）+ 文字/Logo 立体吸塑凸起
         </p>
 
         <!-- 实时抠图预览框（仅吸塑立体凸起或纯轮廓模式显示） -->
@@ -1269,20 +1269,67 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="sliders">
-          <label v-if="config.image3d.faceStyle === 'blister-lightbox'" class="slider-item">
-            <div class="slider-head">
-              <span>吸塑分块数量（带包边拼缝）</span>
-              <strong>{{ config.image3d.blisterPanels ?? 3 }} 块</strong>
-            </div>
-            <input
-              type="range"
-              min="1"
-              max="6"
-              step="1"
-              :value="config.image3d.blisterPanels ?? 3"
-              @input="patchImg({ blisterPanels: Number(($event.target as HTMLInputElement).value) })"
-            />
-          </label>
+          <template v-if="config.image3d.faceStyle === 'blister-lightbox'">
+            <label class="slider-item">
+              <div class="slider-head">
+                <span>吸塑分块数量（块间无压条）</span>
+                <strong>{{ config.image3d.blisterPanels ?? 3 }} 块</strong>
+              </div>
+              <input
+                type="range"
+                min="1"
+                max="6"
+                step="1"
+                :value="config.image3d.blisterPanels ?? 3"
+                @input="patchImg({ blisterPanels: Number(($event.target as HTMLInputElement).value) })"
+              />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-head">
+                <span>面板鼓起高度</span>
+                <strong>{{ (config.image3d.blisterDomeCm ?? 2.5).toFixed(1) }} cm</strong>
+              </div>
+              <input
+                type="range"
+                min="1"
+                max="6"
+                step="0.5"
+                :value="config.image3d.blisterDomeCm ?? 2.5"
+                @input="patchImg({ blisterDomeCm: Number(($event.target as HTMLInputElement).value) })"
+              />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-head">
+                <span>文字/Logo 吸起厚度</span>
+                <strong>{{ (config.image3d.blisterTextHeightCm ?? 2.5).toFixed(1) }} cm</strong>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="5"
+                step="0.5"
+                :value="config.image3d.blisterTextHeightCm ?? 2.5"
+                @input="patchImg({ blisterTextHeightCm: Number(($event.target as HTMLInputElement).value) })"
+              />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-head">
+                <span>外圈包边宽度</span>
+                <strong>{{ (config.image3d.blisterFrameCm ?? 4.0).toFixed(1) }} cm</strong>
+              </div>
+              <input
+                type="range"
+                min="1.5"
+                max="8"
+                step="0.5"
+                :value="config.image3d.blisterFrameCm ?? 4.0"
+                @input="patchImg({ blisterFrameCm: Number(($event.target as HTMLInputElement).value) })"
+              />
+            </label>
+          </template>
 
           <template v-if="config.image3d.faceStyle === 'blister-lightbox' || config.image3d.faceStyle === 'craft-only'">
             <label class="slider-item">

@@ -371,7 +371,10 @@ export class SignageEngine {
       config.image3d.bevelMm,
       config.image3d.faceStyle,
       config.image3d.widthMeters,
-      config.image3d.blisterPanels ?? 3
+      config.image3d.blisterPanels ?? 3,
+      config.image3d.blisterDomeCm ?? 2.5,
+      config.image3d.blisterTextHeightCm ?? 2.5,
+      config.image3d.blisterFrameCm ?? 4.0
     ])
   }
 

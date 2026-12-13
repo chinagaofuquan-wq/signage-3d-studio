@@ -76,6 +76,12 @@ export interface Image3DParams {
   widthMeters: number // 1.5 ~ 6.5 m
   /** 吸塑灯箱横向分块数量（1 ~ 6 块，默认 3 块） */
   blisterPanels?: number
+  /** 吸塑面板鼓起高度（cm，1.0 ~ 6.0，默认 2.5） */
+  blisterDomeCm?: number
+  /** 吸塑文字/Logo 二次吸起厚度（cm，0 ~ 5.0，默认 2.5） */
+  blisterTextHeightCm?: number
+  /** 吸塑灯箱外圈包边宽度（cm，1.5 ~ 8.0，默认 4.0） */
+  blisterFrameCm?: number
 }
 
 export interface PhotoSceneParams {

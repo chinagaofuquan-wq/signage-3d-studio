@@ -194,7 +194,10 @@ export const DEFAULT_SIGNAGE_CONFIG: SignageConfig = {
     bevelMm: 2.5,
     faceStyle: 'soft-film-lightbox',
     widthMeters: 4.2,
-    blisterPanels: 3
+    blisterPanels: 3,
+    blisterDomeCm: 2.5,
+    blisterTextHeightCm: 2.5,
+    blisterFrameCm: 4.0
   },
   photoScene: {
     streetSceneId: 'street-cafe',
@@ -831,13 +834,13 @@ export function buildVectorSignage(
       }
       root.add(lbGroup)
     } else if (faceStyle === 'blister-lightbox') {
-      // 吸塑灯箱：多块拼接分块 + 金属包边压条 + 亚克力吸塑鼓面 + 画面文字/Logo 立体吸塑凸起
+      // 吸塑灯箱：外圈金属包边 + 多块亚克力吸塑鼓面无缝拼接（块间无金属压条）+ 画面文字/Logo 立体吸塑凸起
       const lbGroup = new THREE.Group()
       lbGroup.name = 'BlisterLightboxLayer'
 
       const panelCount = Math.max(1, Math.min(6, Math.round(config.image3d.blisterPanels ?? 3)))
-      const border = Math.max(0.04, Math.min(0.08, width * 0.02))
-      const seamWidth = Math.max(0.022, Math.min(0.04, width * 0.009))
+      const border = Math.max(0.015, Math.min(0.12, (config.image3d.blisterFrameCm ?? 4.0) * 0.012))
+      const seamGap = 0.004 // 块与块之间仅保留自然吸塑拼接细缝，不加金属压条
 
       // 金属底箱
       const boxGeo = new THREE.BoxGeometry(width + border * 2, height + border * 2, depth)
@@ -884,14 +887,15 @@ export function buildVectorSignage(
         panelMat.userData.ptMultiplier = 3.4
       }
 
-      // 逐块生成带倒角鼓面的吸塑面板 + 块间金属拼缝包边条
-      const totalSeamW = seamWidth * (panelCount - 1)
-      const singlePanelW = (width - totalSeamW) / panelCount
-      const panelDomeDepth = 0.022
-      const panelBevel = 0.014
+      // 逐块生成带倒角鼓面的吸塑面板（块间无缝紧挨，由鼓面圆角形成自然分块感）
+      const totalGapW = seamGap * (panelCount - 1)
+      const singlePanelW = (width - totalGapW) / panelCount
+      const domeTotal = Math.max(0.015, (config.image3d.blisterDomeCm ?? 2.5) * 0.014)
+      const panelBevel = Math.min(domeTotal * 0.45, singlePanelW * 0.12, height * 0.12)
+      const panelDomeDepth = Math.max(0.006, domeTotal - panelBevel)
 
       for (let i = 0; i < panelCount; i++) {
-        const px = -width / 2 + singlePanelW / 2 + i * (singlePanelW + seamWidth)
+        const px = -width / 2 + singlePanelW / 2 + i * (singlePanelW + seamGap)
         const pw = Math.max(0.08, singlePanelW - panelBevel * 2)
         const ph = Math.max(0.08, height - panelBevel * 2)
 
@@ -907,7 +911,7 @@ export function buildVectorSignage(
           bevelEnabled: true,
           bevelThickness: panelBevel,
           bevelSize: panelBevel,
-          bevelSegments: 4
+          bevelSegments: 5
         })
         // 将每块面板的 UV 精确映射到整张灯箱图的对应横向区间
         const pos = pGeo.attributes.position
@@ -925,69 +929,62 @@ export function buildVectorSignage(
         pMesh.position.set(px, 0, standoff + depth)
         pMesh.castShadow = true
         lbGroup.add(pMesh)
-
-        // 块间金属包边分隔压条
-        if (i < panelCount - 1) {
-          const seamX = -width / 2 + (i + 1) * singlePanelW + (i + 0.5) * seamWidth
-          const seamGeo = new THREE.BoxGeometry(seamWidth, height + border * 0.4, lipDepth + 0.01)
-          const seamMesh = new THREE.Mesh(seamGeo, shellMat)
-          seamMesh.position.set(seamX, 0, standoff + depth + (lipDepth + 0.01) / 2)
-          seamMesh.castShadow = true
-          lbGroup.add(seamMesh)
-        }
       }
 
-      // 将画面中的文字/Logo 同步吸塑立体凸起（有明显吸塑厚度与圆润倒角）
-      const vectorized = vectorizeImageElementToShapes(loadedImage, {
-        cutoutMode: config.image3d.cutoutMode,
-        threshold: config.image3d.threshold,
-        invert: config.image3d.invert,
-        smoothness: config.image3d.smoothness,
-        targetWidth: width * 0.94
-      })
-      if (vectorized.shapes.length > 0 && vectorized.colorCanvas) {
-        const raisedTex = new THREE.CanvasTexture(vectorized.colorCanvas)
-        raisedTex.colorSpace = THREE.SRGBColorSpace
-        raisedTex.anisotropy = 8
-
-        const raisedEmissive = config.powerOn ? Math.min(2.2, config.ledIntensity * 1.12) : 0
-        const raisedMat = new THREE.MeshPhysicalMaterial({
-          map: raisedTex,
-          emissive: config.powerOn ? new THREE.Color('#ffffff') : new THREE.Color('#000000'),
-          emissiveMap: config.powerOn ? raisedTex : null,
-          emissiveIntensity: raisedEmissive,
-          roughness: 0.14,
-          metalness: 0.02,
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.06
+      // 将画面中的文字/Logo 同步吸塑立体凸起（可调二次吸起厚度，0 时不额外吸字）
+      const textHeightCm = config.image3d.blisterTextHeightCm ?? 2.5
+      if (textHeightCm > 0.05) {
+        const vectorized = vectorizeImageElementToShapes(loadedImage, {
+          cutoutMode: config.image3d.cutoutMode,
+          threshold: config.image3d.threshold,
+          invert: config.image3d.invert,
+          smoothness: config.image3d.smoothness,
+          targetWidth: width * 0.94
         })
-        if (config.powerOn) {
-          raisedMat.userData.isSignageLed = true
-          raisedMat.userData.baseEmissive = raisedEmissive
-          raisedMat.userData.ptMultiplier = 3.8
+        if (vectorized.shapes.length > 0 && vectorized.colorCanvas) {
+          const raisedTex = new THREE.CanvasTexture(vectorized.colorCanvas)
+          raisedTex.colorSpace = THREE.SRGBColorSpace
+          raisedTex.anisotropy = 8
+
+          const raisedEmissive = config.powerOn ? Math.min(2.2, config.ledIntensity * 1.12) : 0
+          const raisedMat = new THREE.MeshPhysicalMaterial({
+            map: raisedTex,
+            emissive: config.powerOn ? new THREE.Color('#ffffff') : new THREE.Color('#000000'),
+            emissiveMap: config.powerOn ? raisedTex : null,
+            emissiveIntensity: raisedEmissive,
+            roughness: 0.14,
+            metalness: 0.02,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.06
+          })
+          if (config.powerOn) {
+            raisedMat.userData.isSignageLed = true
+            raisedMat.userData.baseEmissive = raisedEmissive
+            raisedMat.userData.ptMultiplier = 3.8
+          }
+
+          const raisedDepth = Math.max(0.012, textHeightCm * 0.015)
+          const raisedBevel = Math.max(0.008, Math.min(0.026, raisedDepth * 0.4))
+          const raisedGeo = new THREE.ExtrudeGeometry(vectorized.shapes, {
+            depth: raisedDepth,
+            bevelEnabled: true,
+            bevelThickness: raisedBevel,
+            bevelSize: raisedBevel * 0.75,
+            bevelSegments: 5,
+            curveSegments: 10
+          })
+          normalizePlanarUV(
+            raisedGeo,
+            vectorized.minX,
+            vectorized.width,
+            vectorized.minY,
+            vectorized.height
+          )
+          const raisedMesh = new THREE.Mesh(raisedGeo, raisedMat)
+          raisedMesh.position.z = standoff + depth + panelDomeDepth + panelBevel * 0.85
+          raisedMesh.castShadow = true
+          lbGroup.add(raisedMesh)
         }
-
-        const raisedDepth = Math.max(0.032, depth * 0.28)
-        const raisedBevel = Math.max(0.012, Math.min(0.028, (config.image3d.bevelMm || 3.5) * 0.005))
-        const raisedGeo = new THREE.ExtrudeGeometry(vectorized.shapes, {
-          depth: raisedDepth,
-          bevelEnabled: true,
-          bevelThickness: raisedBevel,
-          bevelSize: raisedBevel * 0.75,
-          bevelSegments: 5,
-          curveSegments: 10
-        })
-        normalizePlanarUV(
-          raisedGeo,
-          vectorized.minX,
-          vectorized.width,
-          vectorized.minY,
-          vectorized.height
-        )
-        const raisedMesh = new THREE.Mesh(raisedGeo, raisedMat)
-        raisedMesh.position.z = standoff + depth + panelDomeDepth + panelBevel * 0.85
-        raisedMesh.castShadow = true
-        lbGroup.add(raisedMesh)
       }
 
       if (config.powerOn) {
