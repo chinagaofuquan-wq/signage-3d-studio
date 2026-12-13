@@ -62,7 +62,16 @@ async function handleAiRectifyPhoto() {
       return
     }
 
-    // 未配置个人 API Key 时，回退到本地 Antigravity 桥接通道
+    // 未配置个人 API Key 时：线上静态部署环境直接提示填写 API Key，本地开发环境回退到 Antigravity 桥接通道
+    const isLocalHost =
+      window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost'
+    if (!isLocalHost) {
+      rectifying.value = false
+      rectifyMsg.value =
+        '线上版请先点击顶部「AI 实景渲染」→ 选择「🍌 香蕉 API」→ 粘贴您的 API Key，再点击「AI 一键拉正视角」'
+      return
+    }
+
     rectifyMsg.value = '已发送至 Antigravity AI，正在将斜拍门头拉正为高清正视空门头...'
     const res = await fetch('/api/ai-bridge/rectify-photo', {
       method: 'POST',
@@ -76,9 +85,15 @@ async function handleAiRectifyPhoto() {
         fileName: props.params.fileName || '自定义门头照'
       })
     })
-    const data = (await res.json()) as { ok: boolean; error?: string }
+    const rawText = await res.text()
+    let data: { ok?: boolean; error?: string } = {}
+    try {
+      data = rawText ? (JSON.parse(rawText) as { ok?: boolean; error?: string }) : {}
+    } catch {
+      data = {}
+    }
     if (!res.ok || !data.ok) {
-      throw new Error(data.error || '提交矫正任务失败（请确认本地服务在线）')
+      throw new Error(data.error || '提交矫正任务失败（请确认本地服务在线或配置个人 API Key）')
     }
 
     stopRectifyPoll()
