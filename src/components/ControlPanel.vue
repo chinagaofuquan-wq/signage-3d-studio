@@ -2209,12 +2209,14 @@ onBeforeUnmount(() => {
   border-radius: 20px;
   padding: 12px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 9px;
 }
 
 .panel-top-bar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2247,6 +2249,7 @@ onBeforeUnmount(() => {
 }
 
 .section {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   border-radius: 13px;
