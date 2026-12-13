@@ -74,6 +74,7 @@ const emit = defineEmits<{
   (e: 'update-photo-scene', patch: Partial<PhotoSceneParams>): void
   (e: 'update-text-transform', target: 'main' | 'sub', patch: Partial<TextLayerTransform>): void
   (e: 'upload-logo-image', file: File): void
+  (e: 'clear-logo-image'): void
   (e: 'use-sample-logo-image'): void
   (e: 'upload-photo-scene', file: File): void
   (e: 'select-street-scene', preset: StreetScenePreset): void
@@ -1215,6 +1216,16 @@ onBeforeUnmount(() => {
             <span>{{
               config.image3d.fileName ? `更换灯箱图：${config.image3d.fileName}` : '上传灯箱画面 / Logo 图片 (PNG / JPG)'
             }}</span>
+          </button>
+          <button
+            v-if="config.image3d.imageDataUrl || config.image3d.fileName"
+            type="button"
+            class="photo-clear-btn"
+            title="清除当前灯箱画面"
+            @click="$emit('clear-logo-image')"
+          >
+            <Trash2 :size="13" />
+            <span>清除灯箱图</span>
           </button>
         </div>
 

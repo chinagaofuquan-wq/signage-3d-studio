@@ -554,6 +554,15 @@ async function handleUploadLogoImage(file: File) {
   }
 }
 
+function handleClearLogoImage() {
+  engineRef.value?.clearCustomLogoImage()
+  config.image3d.imageDataUrl = undefined
+  config.image3d.fileName = undefined
+  cutoutPreviewUrl.value = null
+  engineRef.value?.applyConfig(cloneConfig(), false)
+  showToast('已清除当前灯箱画面')
+}
+
 async function handleUploadPhotoScene(file: File) {
   if (!engineRef.value) return
   try {
@@ -1211,6 +1220,7 @@ async function handleImportSchemeFile(file: File) {
         @update-photo-scene="handleUpdatePhotoScene"
         @update-text-transform="handleUpdateTextTransform"
         @upload-logo-image="handleUploadLogoImage"
+        @clear-logo-image="handleClearLogoImage"
         @use-sample-logo-image="handleUseSampleLogoImage"
         @upload-photo-scene="handleUploadPhotoScene"
         @select-street-scene="handleSelectStreetScene"

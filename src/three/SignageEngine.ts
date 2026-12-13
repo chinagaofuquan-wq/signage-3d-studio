@@ -397,6 +397,11 @@ export class SignageEngine {
     return this.customLogoImage
   }
 
+  clearCustomLogoImage(): void {
+    this.customLogoImage = null
+    this.lastSignageFingerprint = ''
+  }
+
   /**
    * 加载用户上传的现场实拍照片并应用为「现场实拍 3D 上墙空间」背景
    */
