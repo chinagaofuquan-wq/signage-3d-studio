@@ -783,6 +783,7 @@ export function buildVectorSignage(
       boxMesh.castShadow = true
       boxMesh.receiveShadow = true
       lbGroup.add(boxMesh)
+      lbGroup.userData.lightboxOuterSize = { width: width + border * 2, height: height + border * 2 }
 
       if (isKnifeUv) {
         // 刀刮布灯箱正面四边金属包边压条（明显包边层次）
@@ -850,6 +851,7 @@ export function buildVectorSignage(
       boxMesh.castShadow = true
       boxMesh.receiveShadow = true
       lbGroup.add(boxMesh)
+      lbGroup.userData.lightboxOuterSize = { width: width + border * 2, height: height + border * 2 }
 
       // 外圈金属包边压条
       const lipDepth = 0.024

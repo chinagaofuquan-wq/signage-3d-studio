@@ -97,6 +97,8 @@ export interface PhotoSceneParams {
   boxWidth: number // 宽度占比 (0.12 ~ 0.9)
   /** 框选招牌区域的归一化高度占比 (0.05 ~ 0.95，灯箱导入自动贴合选区高宽) */
   boxHeight?: number
+  /** 四点透视选区的 4 个归一化角点 [左上, 右上, 右下, 左下]，用于灯箱四角精确锁死贴合 */
+  quadCorners?: Array<{ x: number; y: number }>
   /** 三轴透视贴合微调（度） */
   yawDeg: number // -35 ~ +35
   pitchDeg: number // -20 ~ +20

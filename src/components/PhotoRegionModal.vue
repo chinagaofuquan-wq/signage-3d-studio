@@ -409,6 +409,7 @@ const solvedParams = computed(() => {
     boxY: Number(center.y.toFixed(3)),
     boxWidth: Number(boxWidth.toFixed(3)),
     boxHeight: Number(boxHeight.toFixed(3)),
+    quadCorners: corners.map((c) => ({ x: Number(c.x.toFixed(4)), y: Number(c.y.toFixed(4)) })),
     yawDeg,
     pitchDeg,
     rollDeg
@@ -419,7 +420,11 @@ watch(
   () => props.visible,
   (open) => {
     if (open) {
-      setCorners(buildQuadFromParams(props.params))
+      if (props.params.quadCorners && props.params.quadCorners.length === 4) {
+        setCorners(props.params.quadCorners.map((c) => ({ x: c.x, y: c.y })))
+      } else {
+        setCorners(buildQuadFromParams(props.params))
+      }
       promptManuallyEdited.value = false
       customRectifyPrompt.value = buildDefaultRectifyPrompt()
     }

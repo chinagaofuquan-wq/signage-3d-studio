@@ -374,7 +374,10 @@ export class SignageEngine {
       config.image3d.blisterPanels ?? 3,
       config.image3d.blisterDomeCm ?? 2.5,
       config.image3d.blisterTextHeightCm ?? 2.5,
-      config.image3d.blisterFrameCm ?? 4.0
+      config.image3d.blisterFrameCm ?? 4.0,
+      config.sceneType === 'photo-scene' || config.sceneType === 'lobby'
+        ? JSON.stringify(config.photoScene.quadCorners ?? null)
+        : ''
     ])
   }
 
@@ -571,7 +574,64 @@ export class SignageEngine {
       this.signageGroup.rotation.order = 'YXZ'
       this.signageGroup.rotation.set(pitchRad, yawRad, rollRad)
 
-      // 灯箱模式 + 已框选门头区域高度：按选区宽/高精确贴合，导入图片即严丝合缝铺满选区
+      // 优先：若用户已框选 4 个透视角点，直接将灯箱背面 4 角精确锁死在照片墙 4 个角点上（0 缝隙、100% 贴合）
+      const lbGroup = this.signageGroup.children.find(
+        (c) => c.userData && c.userData.lightboxOuterSize
+      )
+      if (
+        isFlushLightbox &&
+        lbGroup &&
+        ps.quadCorners &&
+        ps.quadCorners.length === 4
+      ) {
+        if (!lbGroup.userData.quadWarped) {
+          const { width: totalW, height: totalH } = lbGroup.userData.lightboxOuterSize as {
+            width: number
+            height: number
+          }
+          const [tlN, trN, brN, blN] = ps.quadCorners
+          const tl = { x: (tlN.x - 0.5) * wallW, y: (1 - tlN.y) * wallH }
+          const tr = { x: (trN.x - 0.5) * wallW, y: (1 - trN.y) * wallH }
+          const br = { x: (brN.x - 0.5) * wallW, y: (1 - brN.y) * wallH }
+          const bl = { x: (blN.x - 0.5) * wallW, y: (1 - blN.y) * wallH }
+
+          lbGroup.updateMatrixWorld(true)
+          lbGroup.traverse((obj) => {
+            if (!(obj instanceof THREE.Mesh) || !obj.geometry) return
+            const geo = obj.geometry as THREE.BufferGeometry
+            const posAttr = geo.attributes.position
+            if (!posAttr) return
+            const ox = obj.position.x
+            const oy = obj.position.y
+            const oz = obj.position.z
+            for (let i = 0; i < posAttr.count; i++) {
+              const vx = posAttr.getX(i) + ox
+              const vy = posAttr.getY(i) + oy
+              const vz = posAttr.getZ(i) + oz
+              const u = vx / Math.max(0.01, totalW) + 0.5
+              const v = 0.5 - vy / Math.max(0.01, totalH)
+              const topX = tl.x + (tr.x - tl.x) * u
+              const topY = tl.y + (tr.y - tl.y) * u
+              const botX = bl.x + (br.x - bl.x) * u
+              const botY = bl.y + (br.y - bl.y) * u
+              const wx = topX + (botX - topX) * v
+              const wy = topY + (botY - topY) * v
+              posAttr.setXYZ(i, wx, wy, vz + 0.003)
+            }
+            obj.position.set(0, 0, 0)
+            posAttr.needsUpdate = true
+            geo.computeVertexNormals()
+            geo.computeBoundingSphere()
+          })
+          lbGroup.userData.quadWarped = true
+        }
+        this.signageGroup.position.set(0, 0, 0)
+        this.signageGroup.rotation.set(0, 0, 0)
+        this.signageGroup.scale.set(1, 1, 1)
+        return
+      }
+
+      // 兜底：无四点角点时按选区宽/高精确贴合
       const logoImg = this.getLoadedLogoImage()
       const isLightboxAutoFit =
         !usingCarrierModel &&

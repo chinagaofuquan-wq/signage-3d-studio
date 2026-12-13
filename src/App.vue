@@ -459,7 +459,7 @@ const PHOTO_REGION_MEMORY_KEY = 'signage3d_photo_region_memory_v1'
 
 type SavedRegionMemory = Pick<
   PhotoSceneParams,
-  'boxX' | 'boxY' | 'boxWidth' | 'boxHeight' | 'yawDeg' | 'pitchDeg' | 'rollDeg'
+  'boxX' | 'boxY' | 'boxWidth' | 'boxHeight' | 'quadCorners' | 'yawDeg' | 'pitchDeg' | 'rollDeg'
 >
 
 function savePhotoRegionMemory(fileName: string | undefined, ps: PhotoSceneParams) {
@@ -471,6 +471,7 @@ function savePhotoRegionMemory(fileName: string | undefined, ps: PhotoSceneParam
       boxY: ps.boxY,
       boxWidth: ps.boxWidth,
       boxHeight: ps.boxHeight,
+      quadCorners: ps.quadCorners ? ps.quadCorners.map((c) => ({ x: c.x, y: c.y })) : undefined,
       yawDeg: ps.yawDeg,
       pitchDeg: ps.pitchDeg,
       rollDeg: ps.rollDeg
