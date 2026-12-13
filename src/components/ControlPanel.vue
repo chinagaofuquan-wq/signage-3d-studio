@@ -27,7 +27,6 @@ import {
 } from 'lucide-vue-next'
 import type {
   Image3DParams,
-  ImageCutoutMode,
   ImageFaceStyle,
   MountMode,
   PhotoSceneParams,
@@ -102,13 +101,6 @@ const SOURCE_MODES: Array<{ id: SignageSourceMode; label: string }> = [
   { id: 'svg', label: 'SVG' },
   { id: 'pylon', label: '堡垒' },
   { id: 'model', label: '3D模型' }
-]
-
-const CUTOUT_MODES: Array<{ id: ImageCutoutMode; label: string }> = [
-  { id: 'auto', label: '智能自动' },
-  { id: 'remove-white', label: '去白底' },
-  { id: 'remove-black', label: '去黑底' },
-  { id: 'alpha', label: '透明通道' }
 ]
 
 const CRAFT_OPTIONS: Array<{ id: SignageCraftType; label: string; desc: string }> = [
@@ -1275,30 +1267,6 @@ onBeforeUnmount(() => {
             config.image3d.faceStyle === 'blister-lightbox' ? '高亮区 = 吸塑立体凸起字' : '高亮区 = 3D 挤出实体'
           }}</span>
         </div>
-
-        <!-- 去底模式（仅吸塑立体凸起或纯轮廓模式显示） -->
-        <template v-if="config.image3d.faceStyle === 'blister-lightbox' || config.image3d.faceStyle === 'craft-only'">
-          <div class="sub-label">智能抠图去底模式</div>
-          <div class="quad-tabs">
-            <button
-              v-for="cm in CUTOUT_MODES"
-              :key="cm.id"
-              :class="{ active: config.image3d.cutoutMode === cm.id }"
-              @click="patchImg({ cutoutMode: cm.id })"
-            >
-              {{ cm.label }}
-            </button>
-          </div>
-
-          <label class="check-row">
-            <input
-              type="checkbox"
-              :checked="config.image3d.invert"
-              @change="patchImg({ invert: ($event.target as HTMLInputElement).checked })"
-            />
-            <span>反转前景 / 背景选区（镂空与实体互换）</span>
-          </label>
-        </template>
 
         <div class="sliders">
           <label v-if="config.image3d.faceStyle === 'blister-lightbox'" class="slider-item">
