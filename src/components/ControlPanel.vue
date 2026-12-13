@@ -973,6 +973,34 @@ onBeforeUnmount(() => {
             </button>
             <strong class="xform-val">{{ getLayerLetterSpacing('main') >= 0 ? '+' : '' }}{{ Math.round(getLayerLetterSpacing('main') * 100) }}%</strong>
           </div>
+          <div class="xform-row">
+            <span class="xform-label">厚度</span>
+            <button
+              type="button"
+              class="xform-mini-btn"
+              title="减薄发光字厚度"
+              @click="patch({ depthCm: Math.max(1, Number((config.depthCm - 0.5).toFixed(1))) })"
+            >
+              <Minus :size="10" />
+            </button>
+            <input
+              type="range"
+              min="1"
+              max="15"
+              step="0.5"
+              :value="config.depthCm"
+              @input="patch({ depthCm: Number(($event.target as HTMLInputElement).value) })"
+            />
+            <button
+              type="button"
+              class="xform-mini-btn"
+              title="加厚发光字厚度"
+              @click="patch({ depthCm: Math.min(15, Number((config.depthCm + 0.5).toFixed(1))) })"
+            >
+              <Plus :size="10" />
+            </button>
+            <strong class="xform-val">{{ config.depthCm.toFixed(1) }}cm</strong>
+          </div>
         </div>
 
         <!-- 宣传语 / 英文副标 + 独立字体选择 -->
@@ -1373,7 +1401,7 @@ onBeforeUnmount(() => {
               type="button"
               class="xform-reset-btn"
               title="恢复此 SVG 图层默认大小、居中与全局工艺"
-              @click="$emit('update-svg-layer', activeSvgLayer.id, { scale: 1, offsetX: 0, offsetY: 0, craft: undefined, shellFinish: undefined, ledColor: undefined })"
+              @click="$emit('update-svg-layer', activeSvgLayer.id, { scale: 1, offsetX: 0, offsetY: 0, craft: undefined, shellFinish: undefined, ledColor: undefined, depthCm: undefined })"
             >
               <RotateCcw :size="10" /><span>复位</span>
             </button>
@@ -1470,6 +1498,34 @@ onBeforeUnmount(() => {
               <ChevronUp :size="11" />
             </button>
             <strong class="xform-val">{{ activeSvgLayer.offsetY >= 0 ? '+' : '' }}{{ activeSvgLayer.offsetY.toFixed(2) }}</strong>
+          </div>
+          <div class="xform-row">
+            <span class="xform-label">厚度</span>
+            <button
+              type="button"
+              class="xform-mini-btn"
+              title="减薄当前 SVG 发光字厚度"
+              @click="$emit('update-svg-layer', activeSvgLayer.id, { depthCm: Math.max(1, Number(((activeSvgLayer.depthCm ?? config.depthCm) - 0.5).toFixed(1))) })"
+            >
+              <Minus :size="10" />
+            </button>
+            <input
+              type="range"
+              min="1"
+              max="15"
+              step="0.5"
+              :value="activeSvgLayer.depthCm ?? config.depthCm"
+              @input="$emit('update-svg-layer', activeSvgLayer.id, { depthCm: Number(($event.target as HTMLInputElement).value) })"
+            />
+            <button
+              type="button"
+              class="xform-mini-btn"
+              title="加厚当前 SVG 发光字厚度"
+              @click="$emit('update-svg-layer', activeSvgLayer.id, { depthCm: Math.min(15, Number(((activeSvgLayer.depthCm ?? config.depthCm) + 0.5).toFixed(1))) })"
+            >
+              <Plus :size="10" />
+            </button>
+            <strong class="xform-val">{{ (activeSvgLayer.depthCm ?? config.depthCm).toFixed(1) }}cm</strong>
           </div>
 
           <!-- 单层独立工艺/材质/灯色覆盖（复杂门头多色混搭必备） -->
@@ -1715,8 +1771,8 @@ onBeforeUnmount(() => {
           </div>
           <input
             type="range"
-            min="2"
-            max="12"
+            min="1"
+            max="15"
             step="0.5"
             :value="effectiveDepthCm"
             @input="patchCraftParam({ depthCm: Number(($event.target as HTMLInputElement).value) })"
