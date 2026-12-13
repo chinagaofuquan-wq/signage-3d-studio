@@ -356,7 +356,10 @@ export class SignageEngine {
         l.visible,
         l.craft ?? '',
         l.shellFinish ?? '',
-        l.ledColor ?? ''
+        l.ledColor ?? '',
+        l.ledIntensity ?? '',
+        l.depthCm ?? '',
+        l.standoffCm ?? ''
       ]),
       config.customModelName,
       config.image3d.fileName,

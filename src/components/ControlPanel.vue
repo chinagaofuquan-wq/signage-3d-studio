@@ -256,6 +256,52 @@ const activeSvgLayer = computed<SvgLayerItem | null>(() => {
   return list.find((l) => l.id === props.config.activeSvgLayerId) ?? list[0]
 })
 
+const isPerSvgCraftMode = computed(
+  () => props.config.sourceMode === 'svg' && Boolean(activeSvgLayer.value)
+)
+
+const effectiveCraft = computed(
+  () => (isPerSvgCraftMode.value ? activeSvgLayer.value?.craft : undefined) ?? props.config.craft
+)
+const effectiveShellFinish = computed(
+  () =>
+    (isPerSvgCraftMode.value ? activeSvgLayer.value?.shellFinish : undefined) ??
+    props.config.shellFinish
+)
+const effectiveLedColor = computed(
+  () =>
+    (isPerSvgCraftMode.value ? activeSvgLayer.value?.ledColor : undefined) ?? props.config.ledColor
+)
+const effectiveLedIntensity = computed(
+  () =>
+    (isPerSvgCraftMode.value ? activeSvgLayer.value?.ledIntensity : undefined) ??
+    props.config.ledIntensity
+)
+const effectiveDepthCm = computed(
+  () =>
+    (isPerSvgCraftMode.value ? activeSvgLayer.value?.depthCm : undefined) ?? props.config.depthCm
+)
+const effectiveStandoffCm = computed(
+  () =>
+    (isPerSvgCraftMode.value ? activeSvgLayer.value?.standoffCm : undefined) ??
+    props.config.standoffCm
+)
+
+function patchCraftParam(
+  p: Partial<
+    Pick<
+      SignageConfig,
+      'craft' | 'shellFinish' | 'ledColor' | 'ledIntensity' | 'depthCm' | 'standoffCm'
+    >
+  >
+) {
+  if (isPerSvgCraftMode.value && activeSvgLayer.value) {
+    emit('update-svg-layer', activeSvgLayer.value.id, p)
+  } else {
+    patch(p)
+  }
+}
+
 function stepSvgLayerScale(layer: SvgLayerItem, dir: 1 | -1) {
   const cur = layer.scale || 1
   const next = Math.max(0.05, Number((cur * (dir > 0 ? 1.06 : 1 / 1.06)).toFixed(4)))
@@ -1585,13 +1631,26 @@ onBeforeUnmount(() => {
 
       <div v-show="openSections.craft" class="sec-body">
 
+      <!-- 多 SVG 模式下提示：当前工艺与灯光参数独立作用于所选 SVG 图层 -->
+      <div v-if="isPerSvgCraftMode && activeSvgLayer" class="svg-craft-banner">
+        <span :title="activeSvgLayer.fileName">🎯 独立调节图层：<strong>{{ activeSvgLayer.fileName }}</strong></span>
+        <button
+          type="button"
+          class="xform-reset-btn"
+          title="清除此图层独立覆盖，恢复跟随全局工艺与灯光"
+          @click="$emit('update-svg-layer', activeSvgLayer.id, { craft: undefined, shellFinish: undefined, ledColor: undefined, ledIntensity: undefined, depthCm: undefined, standoffCm: undefined })"
+        >
+          恢复全局
+        </button>
+      </div>
+
       <div v-if="config.sourceMode !== 'pylon'" class="craft-grid">
         <button
           v-for="c in CRAFT_OPTIONS"
           :key="c.id"
           class="craft-card"
-          :class="{ active: config.craft === c.id }"
-          @click="patch({ craft: c.id })"
+          :class="{ active: effectiveCraft === c.id }"
+          @click="patchCraftParam({ craft: c.id })"
         >
           <span class="craft-name">{{ c.label }}</span>
           <span class="craft-desc">{{ c.desc }}</span>
@@ -1604,8 +1663,8 @@ onBeforeUnmount(() => {
           v-for="f in SHELL_FINISHES"
           :key="f.id"
           class="finish-item"
-          :class="{ active: config.shellFinish === f.id }"
-          @click="patch({ shellFinish: f.id })"
+          :class="{ active: effectiveShellFinish === f.id }"
+          @click="patchCraftParam({ shellFinish: f.id })"
         >
           <span class="finish-dot" :style="{ background: f.swatch }"></span>
           <span>{{ f.label }}</span>
@@ -1618,16 +1677,16 @@ onBeforeUnmount(() => {
           v-for="led in LED_PRESETS"
           :key="led.color"
           class="led-dot"
-          :class="{ active: config.ledColor.toLowerCase() === led.color.toLowerCase() }"
+          :class="{ active: effectiveLedColor.toLowerCase() === led.color.toLowerCase() }"
           :style="{ backgroundColor: led.color }"
           :title="led.label"
-          @click="patch({ ledColor: led.color })"
+          @click="patchCraftParam({ ledColor: led.color })"
         ></button>
         <label class="color-picker" title="自定义灯色">
           <input
             type="color"
-            :value="config.ledColor"
-            @input="patch({ ledColor: ($event.target as HTMLInputElement).value })"
+            :value="effectiveLedColor"
+            @input="patchCraftParam({ ledColor: ($event.target as HTMLInputElement).value })"
           />
           <span>自定义</span>
         </label>
@@ -1637,45 +1696,45 @@ onBeforeUnmount(() => {
         <label class="slider-item">
           <div class="slider-head">
             <span>发光亮度（Bloom / 光追）</span>
-            <strong>{{ Math.round(config.ledIntensity * 100) }}%</strong>
+            <strong>{{ Math.round(effectiveLedIntensity * 100) }}%</strong>
           </div>
           <input
             type="range"
             min="0.4"
             max="2.4"
             step="0.05"
-            :value="config.ledIntensity"
-            @input="patch({ ledIntensity: Number(($event.target as HTMLInputElement).value) })"
+            :value="effectiveLedIntensity"
+            @input="patchCraftParam({ ledIntensity: Number(($event.target as HTMLInputElement).value) })"
           />
         </label>
 
         <label v-if="config.sourceMode !== 'pylon'" class="slider-item">
           <div class="slider-head">
             <span>字壳挤出厚度</span>
-            <strong>{{ config.depthCm.toFixed(1) }} cm</strong>
+            <strong>{{ effectiveDepthCm.toFixed(1) }} cm</strong>
           </div>
           <input
             type="range"
             min="2"
             max="12"
             step="0.5"
-            :value="config.depthCm"
-            @input="patch({ depthCm: Number(($event.target as HTMLInputElement).value) })"
+            :value="effectiveDepthCm"
+            @input="patchCraftParam({ depthCm: Number(($event.target as HTMLInputElement).value) })"
           />
         </label>
 
         <label v-if="config.sourceMode !== 'pylon'" class="slider-item">
           <div class="slider-head">
             <span>离墙支脚距离</span>
-            <strong>{{ config.standoffCm.toFixed(1) }} cm</strong>
+            <strong>{{ effectiveStandoffCm.toFixed(1) }} cm</strong>
           </div>
           <input
             type="range"
             min="0"
             max="8"
             step="0.5"
-            :value="config.standoffCm"
-            @input="patch({ standoffCm: Number(($event.target as HTMLInputElement).value) })"
+            :value="effectiveStandoffCm"
+            @input="patchCraftParam({ standoffCm: Number(($event.target as HTMLInputElement).value) })"
           />
         </label>
 
@@ -3593,6 +3652,27 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border);
   background: rgba(12, 15, 22, 0.85);
   cursor: pointer;
+}
+
+.svg-craft-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(240, 185, 91, 0.12);
+  border: 1px solid rgba(240, 185, 91, 0.42);
+  font-size: 11.5px;
+  color: #fde68a;
+  margin-bottom: 8px;
+}
+
+.svg-craft-banner span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .field-head-row {

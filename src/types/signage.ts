@@ -111,6 +111,12 @@ export interface SvgLayerItem {
   shellFinish?: ShellFinishType
   /** 可选独立灯光颜色覆盖（留空则跟随全局设置） */
   ledColor?: string
+  /** 可选独立灯光亮度覆盖 */
+  ledIntensity?: number
+  /** 可选独立字厚 (cm) 覆盖 */
+  depthCm?: number
+  /** 可选独立离墙距离 (cm) 覆盖 */
+  standoffCm?: number
 }
 
 export interface SignageConfig {

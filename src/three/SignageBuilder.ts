@@ -646,14 +646,17 @@ export function buildVectorSignage(
         ...config,
         craft: layerItem.craft ?? config.craft,
         shellFinish: layerItem.shellFinish ?? config.shellFinish,
-        ledColor: layerItem.ledColor ?? config.ledColor
+        ledColor: layerItem.ledColor ?? config.ledColor,
+        ledIntensity: layerItem.ledIntensity ?? config.ledIntensity,
+        depthCm: layerItem.depthCm ?? config.depthCm,
+        standoffCm: layerItem.standoffCm ?? config.standoffCm
       }
       const layerShellMat = layerItem.shellFinish ? createShellMaterial(layerItem.shellFinish) : shellMat
       const layerLedMat =
-        layerItem.ledColor || layerItem.craft
+        layerItem.ledColor || layerItem.craft || layerItem.ledIntensity !== undefined
           ? createLedMaterial(
               layerCfg.ledColor,
-              config.ledIntensity,
+              layerCfg.ledIntensity,
               config.powerOn,
               layerCfg.craft === 'neon'
             )
