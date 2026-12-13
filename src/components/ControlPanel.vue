@@ -21,7 +21,9 @@ import {
   ChevronUp,
   Check,
   BookmarkPlus,
-  Trash2
+  Trash2,
+  Eye,
+  EyeOff
 } from 'lucide-vue-next'
 import type {
   Image3DParams,
@@ -36,6 +38,7 @@ import type {
   SignageModelPresetId,
   SignageSourceMode,
   StorefrontStyleType,
+  SvgLayerItem,
   TextLayerTransform,
   WallMaterialType
 } from '../types/signage'
@@ -80,7 +83,11 @@ const emit = defineEmits<{
   (e: 'clear-photo-scene'): void
   (e: 'select-signage-scene', preset: SignageScenePreset): void
   (e: 'open-photo-region'): void
-  (e: 'upload-svg', file: File): void
+  (e: 'upload-svg', files: File[]): void
+  (e: 'select-svg-layer', id: string): void
+  (e: 'update-svg-layer', id: string, patch: Partial<SvgLayerItem>): void
+  (e: 'delete-svg-layer', id: string): void
+  (e: 'clear-all-svg-layers'): void
   (e: 'upload-model', file: File): void
 }>()
 
@@ -238,9 +245,33 @@ function handlePhotoSceneSelect(e: Event) {
 
 function handleSvgSelect(e: Event) {
   const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (file) emit('upload-svg', file)
+  const files = input.files ? Array.from(input.files) : []
+  if (files.length > 0) emit('upload-svg', files)
   input.value = ''
+}
+
+const activeSvgLayer = computed<SvgLayerItem | null>(() => {
+  const list = props.config.svgLayers ?? []
+  if (!list.length) return null
+  return list.find((l) => l.id === props.config.activeSvgLayerId) ?? list[0]
+})
+
+function stepSvgLayerScale(layer: SvgLayerItem, dir: 1 | -1) {
+  const cur = layer.scale || 1
+  const next = Math.max(0.05, Number((cur * (dir > 0 ? 1.06 : 1 / 1.06)).toFixed(4)))
+  emit('update-svg-layer', layer.id, { scale: next })
+}
+
+function onSvgLayerScaleSlider(layer: SvgLayerItem, e: Event) {
+  const t = Number((e.target as HTMLInputElement).value)
+  emit('update-svg-layer', layer.id, { scale: sliderToLayerScale(t) })
+}
+
+function onSvgLayerScalePercent(layer: SvgLayerItem, e: Event) {
+  const val = Number((e.target as HTMLInputElement).value)
+  if (Number.isFinite(val) && val > 0) {
+    emit('update-svg-layer', layer.id, { scale: Math.max(0.05, Number((val / 100).toFixed(4))) })
+  }
 }
 
 function handleModelSelect(e: Event) {
@@ -1225,39 +1256,78 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- SVG 模式 -->
+      <!-- 多 SVG 图层模式（支持同时导入多个 .svg 并独立选中操作） -->
       <div v-if="config.sourceMode === 'svg'" class="upload-box">
         <input
           ref="svgInputRef"
           type="file"
           accept=".svg"
+          multiple
           class="hidden"
           @change="handleSvgSelect"
         />
         <button class="upload-trigger" @click="svgInputRef?.click()">
           <Upload :size="15" />
-          <span>{{ config.svgFileName ? `已加载：${config.svgFileName}` : '上传 .svg 矢量 Logo / 转曲文字' }}</span>
-        </button>
-        <button
-          v-if="config.svgContent || config.svgFileName"
-          type="button"
-          class="clear-bg-btn clear-svg-full"
-          title="清除当前导入的 SVG 矢量标识"
-          @click="patch({ svgContent: undefined, svgFileName: undefined, svgOffsetX: 0, svgOffsetY: 0, scale: 1 })"
-        >
-          <Trash2 :size="13" />
-          <span>清除当前 SVG 矢量标识</span>
+          <span>{{
+            config.svgLayers && config.svgLayers.length
+              ? `继续添加 .svg 图层（已导入 ${config.svgLayers.length} 个，支持多选）`
+              : '添加 .svg 矢量 Logo / 文字（支持一次多选多个）'
+          }}</span>
         </button>
 
-        <!-- SVG 实时无极缩放与上下左右移动 -->
-        <div class="text-xform-card">
+        <!-- SVG 图层列表：点击切换当前操作图层，支持显示/隐藏与单层删除 -->
+        <div v-if="config.svgLayers && config.svgLayers.length" class="svg-layer-list">
+          <div class="svg-layer-list-head">
+            <span>SVG 图层列表（点击选中操作）</span>
+            <button
+              type="button"
+              class="clear-text-btn"
+              title="清空全部 SVG 图层"
+              @click="$emit('clear-all-svg-layers')"
+            >
+              <Trash2 :size="11" />
+              <span>清空全部</span>
+            </button>
+          </div>
+          <div
+            v-for="(layer, idx) in config.svgLayers"
+            :key="layer.id"
+            class="svg-layer-row"
+            :class="{ active: activeSvgLayer?.id === layer.id, hiddenLayer: !layer.visible }"
+            @click="$emit('select-svg-layer', layer.id)"
+          >
+            <span class="svg-layer-idx">#{{ idx + 1 }}</span>
+            <span class="svg-layer-name" :title="layer.fileName">{{ layer.fileName }}</span>
+            <span v-if="activeSvgLayer?.id === layer.id" class="svg-layer-badge">操作中</span>
+            <button
+              type="button"
+              class="svg-layer-icon-btn"
+              :title="layer.visible ? '隐藏此图层' : '显示此图层'"
+              @click.stop="$emit('update-svg-layer', layer.id, { visible: !layer.visible })"
+            >
+              <Eye v-if="layer.visible" :size="12" />
+              <EyeOff v-else :size="12" />
+            </button>
+            <button
+              type="button"
+              class="svg-layer-icon-btn danger"
+              title="删除此 SVG 图层"
+              @click.stop="$emit('delete-svg-layer', layer.id)"
+            >
+              <Trash2 :size="12" />
+            </button>
+          </div>
+        </div>
+
+        <!-- 当前选中 SVG 图层的独立操控区（60fps 无极缩放、独立平移、独立工艺/配色覆盖） -->
+        <div v-if="activeSvgLayer" class="text-xform-card">
           <div class="xform-head">
-            <span>SVG 矢量大小（无极缩放）与位置</span>
+            <span>当前图层：{{ activeSvgLayer.fileName }}</span>
             <button
               type="button"
               class="xform-reset-btn"
-              title="恢复 SVG 默认大小与居中位置"
-              @click="patch({ scale: 1, svgOffsetX: 0, svgOffsetY: 0 })"
+              title="恢复此 SVG 图层默认大小、居中与全局工艺"
+              @click="$emit('update-svg-layer', activeSvgLayer.id, { scale: 1, offsetX: 0, offsetY: 0, craft: undefined, shellFinish: undefined, ledColor: undefined })"
             >
               <RotateCcw :size="10" /><span>复位</span>
             </button>
@@ -1267,11 +1337,8 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="xform-mini-btn"
-              title="点击或长按连续缩小"
-              @pointerdown.prevent="startContinuousScale(-1)"
-              @pointerup="stopContinuousScale"
-              @pointerleave="stopContinuousScale"
-              @pointercancel="stopContinuousScale"
+              title="缩小当前 SVG"
+              @click="stepSvgLayerScale(activeSvgLayer, -1)"
             >
               <Minus :size="10" />
             </button>
@@ -1279,28 +1346,25 @@ onBeforeUnmount(() => {
               type="range"
               min="0"
               max="1"
-              step="0.0005"
-              :value="scaleSliderValue"
-              @input="onScaleSliderInput"
+              step="0.001"
+              :value="layerScaleToSlider(activeSvgLayer.scale)"
+              @input="onSvgLayerScaleSlider(activeSvgLayer, $event)"
             />
             <button
               type="button"
               class="xform-mini-btn"
-              title="点击或长按连续放大（无上限）"
-              @pointerdown.prevent="startContinuousScale(1)"
-              @pointerup="stopContinuousScale"
-              @pointerleave="stopContinuousScale"
-              @pointercancel="stopContinuousScale"
+              title="放大当前 SVG"
+              @click="stepSvgLayerScale(activeSvgLayer, 1)"
             >
               <Plus :size="10" />
             </button>
-            <div class="xform-pct" title="可直接输入任意百分比，或滚轮微调" @wheel="onScaleWheel">
+            <div class="xform-pct">
               <input
                 type="number"
-                min="1"
+                min="5"
                 step="any"
-                :value="scalePercentText"
-                @change="onScalePercentInput"
+                :value="Math.round((activeSvgLayer.scale || 1) * 100)"
+                @change="onSvgLayerScalePercent(activeSvgLayer, $event)"
               />
               <span>%</span>
             </div>
@@ -1311,27 +1375,27 @@ onBeforeUnmount(() => {
               type="button"
               class="xform-mini-btn"
               title="向左微移"
-              @click="patch({ svgOffsetX: Number(((config.svgOffsetX || 0) - 0.15).toFixed(2)) })"
+              @click="$emit('update-svg-layer', activeSvgLayer.id, { offsetX: Number(((activeSvgLayer.offsetX || 0) - 0.15).toFixed(2)) })"
             >
               <ChevronLeft :size="11" />
             </button>
             <input
               type="range"
-              min="-4.5"
-              max="4.5"
+              min="-5.5"
+              max="5.5"
               step="0.02"
-              :value="config.svgOffsetX"
-              @input="patch({ svgOffsetX: Number(($event.target as HTMLInputElement).value) })"
+              :value="activeSvgLayer.offsetX"
+              @input="$emit('update-svg-layer', activeSvgLayer.id, { offsetX: Number(($event.target as HTMLInputElement).value) })"
             />
             <button
               type="button"
               class="xform-mini-btn"
               title="向右微移"
-              @click="patch({ svgOffsetX: Number(((config.svgOffsetX || 0) + 0.15).toFixed(2)) })"
+              @click="$emit('update-svg-layer', activeSvgLayer.id, { offsetX: Number(((activeSvgLayer.offsetX || 0) + 0.15).toFixed(2)) })"
             >
               <ChevronRight :size="11" />
             </button>
-            <strong class="xform-val">{{ config.svgOffsetX >= 0 ? '+' : '' }}{{ config.svgOffsetX.toFixed(2) }}</strong>
+            <strong class="xform-val">{{ activeSvgLayer.offsetX >= 0 ? '+' : '' }}{{ activeSvgLayer.offsetX.toFixed(2) }}</strong>
           </div>
           <div class="xform-row">
             <span class="xform-label">上下</span>
@@ -1339,31 +1403,58 @@ onBeforeUnmount(() => {
               type="button"
               class="xform-mini-btn"
               title="向下微移"
-              @click="patch({ svgOffsetY: Number(((config.svgOffsetY || 0) - 0.12).toFixed(2)) })"
+              @click="$emit('update-svg-layer', activeSvgLayer.id, { offsetY: Number(((activeSvgLayer.offsetY || 0) - 0.12).toFixed(2)) })"
             >
               <ChevronDown :size="11" />
             </button>
             <input
               type="range"
-              min="-3.2"
-              max="3.2"
+              min="-3.5"
+              max="3.5"
               step="0.02"
-              :value="config.svgOffsetY"
-              @input="patch({ svgOffsetY: Number(($event.target as HTMLInputElement).value) })"
+              :value="activeSvgLayer.offsetY"
+              @input="$emit('update-svg-layer', activeSvgLayer.id, { offsetY: Number(($event.target as HTMLInputElement).value) })"
             />
             <button
               type="button"
               class="xform-mini-btn"
               title="向上微移"
-              @click="patch({ svgOffsetY: Number(((config.svgOffsetY || 0) + 0.12).toFixed(2)) })"
+              @click="$emit('update-svg-layer', activeSvgLayer.id, { offsetY: Number(((activeSvgLayer.offsetY || 0) + 0.12).toFixed(2)) })"
             >
               <ChevronUp :size="11" />
             </button>
-            <strong class="xform-val">{{ config.svgOffsetY >= 0 ? '+' : '' }}{{ config.svgOffsetY.toFixed(2) }}</strong>
+            <strong class="xform-val">{{ activeSvgLayer.offsetY >= 0 ? '+' : '' }}{{ activeSvgLayer.offsetY.toFixed(2) }}</strong>
+          </div>
+
+          <!-- 单层独立工艺/材质/灯色覆盖（复杂门头多色混搭必备） -->
+          <div class="svg-override-row">
+            <select
+              class="svg-override-select"
+              :value="activeSvgLayer.craft ?? ''"
+              @change="$emit('update-svg-layer', activeSvgLayer.id, { craft: (($event.target as HTMLSelectElement).value || undefined) as SignageCraftType | undefined })"
+            >
+              <option value="">工艺：跟随全局</option>
+              <option v-for="c in CRAFT_OPTIONS" :key="c.id" :value="c.id">{{ c.label }}</option>
+            </select>
+            <select
+              class="svg-override-select"
+              :value="activeSvgLayer.shellFinish ?? ''"
+              @change="$emit('update-svg-layer', activeSvgLayer.id, { shellFinish: (($event.target as HTMLSelectElement).value || undefined) as ShellFinishType | undefined })"
+            >
+              <option value="">材质：跟随全局</option>
+              <option v-for="f in SHELL_FINISHES" :key="f.id" :value="f.id">{{ f.label }}</option>
+            </select>
+            <input
+              type="color"
+              class="svg-override-color"
+              title="为此 SVG 图层单独指定灯光颜色"
+              :value="activeSvgLayer.ledColor || config.ledColor"
+              @input="$emit('update-svg-layer', activeSvgLayer.id, { ledColor: ($event.target as HTMLInputElement).value })"
+            />
           </div>
         </div>
 
-        <p class="tip">支持 AI / Figma / CorelDRAW 导出的 SVG，自动套用下方 5 种发光工艺</p>
+        <p class="tip">可同时导入多个 SVG（如 Logo + 主字 + 电话），点击列表项单独调整大小、位置与发光工艺</p>
       </div>
 
       <!-- 外部 3D 模型模式 -->
@@ -3378,6 +3469,130 @@ onBeforeUnmount(() => {
   width: 100%;
   justify-content: center;
   height: 32px;
+}
+
+.svg-layer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border);
+}
+
+.svg-layer-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-sub);
+  margin-bottom: 2px;
+}
+
+.svg-layer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.svg-layer-row:hover {
+  border-color: var(--border-hover);
+}
+
+.svg-layer-row.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.svg-layer-row.hiddenLayer {
+  opacity: 0.5;
+}
+
+.svg-layer-idx {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent);
+  font-family: ui-monospace, monospace;
+}
+
+.svg-layer-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.svg-layer-badge {
+  font-size: 9.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(240, 185, 91, 0.25);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.svg-layer-icon-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.svg-layer-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
+}
+
+.svg-layer-icon-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+.svg-override-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.09);
+}
+
+.svg-override-select {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(12, 15, 22, 0.85);
+  color: var(--text-main);
+  font-size: 11px;
+  outline: none;
+}
+
+.svg-override-color {
+  width: 28px;
+  height: 26px;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(12, 15, 22, 0.85);
+  cursor: pointer;
 }
 
 .field-head-row {

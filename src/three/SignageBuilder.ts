@@ -621,13 +621,55 @@ export function buildVectorSignage(
     })
     root.add(buildCraftLayer(vectorized, config, shellMat, ledMat, { includeWashLight: true }))
   } else if (config.sourceMode === 'svg') {
-    if (config.svgContent) {
-      const vectorized = vectorizeSvgToShapes(config.svgContent)
-      const svgLayer = buildCraftLayer(vectorized, config, shellMat, ledMat, { includeWashLight: true })
-      svgLayer.name = 'SvgLayer'
-      svgLayer.position.set(config.svgOffsetX || 0, config.svgOffsetY || 0, 0)
+    const layers =
+      config.svgLayers && config.svgLayers.length > 0
+        ? config.svgLayers
+        : config.svgContent
+          ? [
+              {
+                id: 'legacy-svg',
+                fileName: config.svgFileName || '矢量标识.svg',
+                svgContent: config.svgContent,
+                scale: 1,
+                offsetX: config.svgOffsetX || 0,
+                offsetY: config.svgOffsetY || 0,
+                visible: true
+              }
+            ]
+          : []
+
+    const svgLayersMap: Record<string, THREE.Object3D> = {}
+    layers.forEach((layerItem, idx) => {
+      if (!layerItem.visible || !layerItem.svgContent) return
+      const vectorized = vectorizeSvgToShapes(layerItem.svgContent)
+      const layerCfg: SignageConfig = {
+        ...config,
+        craft: layerItem.craft ?? config.craft,
+        shellFinish: layerItem.shellFinish ?? config.shellFinish,
+        ledColor: layerItem.ledColor ?? config.ledColor
+      }
+      const layerShellMat = layerItem.shellFinish ? createShellMaterial(layerItem.shellFinish) : shellMat
+      const layerLedMat =
+        layerItem.ledColor || layerItem.craft
+          ? createLedMaterial(
+              layerCfg.ledColor,
+              config.ledIntensity,
+              config.powerOn,
+              layerCfg.craft === 'neon'
+            )
+          : ledMat
+      const svgLayer = buildCraftLayer(vectorized, layerCfg, layerShellMat, layerLedMat, {
+        includeWashLight: idx === 0
+      })
+      svgLayer.name = `SvgLayer_${layerItem.id}`
+      svgLayer.position.set(layerItem.offsetX || 0, layerItem.offsetY || 0, 0)
+      svgLayer.scale.setScalar(Math.max(0.05, Number.isFinite(layerItem.scale) ? layerItem.scale : 1))
       root.add(svgLayer)
-      root.userData.svgLayer = svgLayer
+      svgLayersMap[layerItem.id] = svgLayer
+    })
+    root.userData.svgLayersMap = svgLayersMap
+    if (layers.length === 1 && svgLayersMap[layers[0].id]) {
+      root.userData.svgLayer = svgLayersMap[layers[0].id]
     }
   } else {
     // 文本模式：主品牌文字与英文副标/宣传语独立分层构建，支持运行时 60fps 各自无极缩放与上下左右移动

@@ -25,6 +25,7 @@ import type {
   PhotoSceneParams,
   SignageConfig,
   SignagePreset,
+  SvgLayerItem,
   TextLayerTransform,
   TimeOfDay
 } from './types/signage'
@@ -274,7 +275,8 @@ function cloneConfig(): SignageConfig {
     mainTextTransform: { ...config.mainTextTransform },
     subTextTransform: { ...config.subTextTransform },
     image3d: { ...config.image3d },
-    photoScene: { ...config.photoScene }
+    photoScene: { ...config.photoScene },
+    svgLayers: (config.svgLayers ?? []).map((l) => ({ ...l }))
   }
 }
 
@@ -598,23 +600,90 @@ function setCamera(angle: CameraAnglePreset) {
   engineRef.value?.setCameraAngle(angle, { ...config }, false)
 }
 
-async function handleUploadSvg(file: File) {
+async function handleUploadSvg(files: File[]) {
   try {
-    const svgContent = await file.text()
+    const list: SvgLayerItem[] = [...(config.svgLayers ?? [])]
+    if (list.length === 0 && config.svgContent) {
+      list.push({
+        id: `svg-legacy-${Date.now().toString(36)}`,
+        fileName: config.svgFileName || '矢量标识.svg',
+        svgContent: config.svgContent,
+        scale: 1,
+        offsetX: config.svgOffsetX || 0,
+        offsetY: config.svgOffsetY || 0,
+        visible: true
+      })
+    }
+
+    let lastAddedId = config.activeSvgLayerId
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i]
+      const svgContent = await file.text()
+      const idx = list.length
+      const id = `svg-${Date.now().toString(36)}-${i}`
+      const autoOffsetY = idx === 0 ? 0 : idx % 2 === 1 ? -0.55 : 0.55
+      list.push({
+        id,
+        fileName: file.name,
+        svgContent,
+        scale: idx === 0 ? 1 : 0.72,
+        offsetX: 0,
+        offsetY: autoOffsetY,
+        visible: true
+      })
+      lastAddedId = id
+    }
+
     config.sourceMode = 'svg'
-    config.svgContent = svgContent
-    config.svgFileName = file.name
-    config.svgOffsetX = 0
-    config.svgOffsetY = 0
+    config.svgLayers = list
+    config.activeSvgLayerId = lastAddedId
+    config.svgContent = list[0]?.svgContent
+    config.svgFileName = list.map((l) => l.fileName).join(' + ')
     if (config.sceneType === 'outdoor') {
       config.sceneType = 'storefront'
       config.mountMode = 'wall'
     }
-    engineRef.value?.applyConfig(cloneConfig(), true)
-    showToast(`已导入 SVG 矢量标识：${file.name}，可直接拖动下方滑块无极缩放与移动`)
+    engineRef.value?.applyConfig(cloneConfig(), list.length === files.length)
+    showToast(`已添加 ${files.length} 个 SVG 图层（共 ${list.length} 层），点击列表项可单独缩放、移动与换工艺`)
   } catch (err) {
     showToast(err instanceof Error ? err.message : 'SVG 解析失败，请确认路径已转曲')
   }
+}
+
+function handleSelectSvgLayer(id: string) {
+  config.activeSvgLayerId = id
+}
+
+function handleUpdateSvgLayer(id: string, patch: Partial<SvgLayerItem>) {
+  const list = config.svgLayers ?? []
+  const hit = list.find((l) => l.id === id)
+  if (!hit) return
+  Object.assign(hit, patch)
+  engineRef.value?.applyConfig(cloneConfig(), false)
+}
+
+function handleDeleteSvgLayer(id: string) {
+  const next = (config.svgLayers ?? []).filter((l) => l.id !== id)
+  config.svgLayers = next
+  if (config.activeSvgLayerId === id) {
+    config.activeSvgLayerId = next[0]?.id
+  }
+  config.svgContent = next[0]?.svgContent
+  config.svgFileName = next.length ? next.map((l) => l.fileName).join(' + ') : undefined
+  engineRef.value?.applyConfig(cloneConfig(), false)
+  showToast('已删除该 SVG 图层')
+}
+
+function handleClearAllSvgLayers() {
+  config.svgLayers = []
+  config.activeSvgLayerId = undefined
+  config.svgContent = undefined
+  config.svgFileName = undefined
+  config.svgOffsetX = 0
+  config.svgOffsetY = 0
+  config.scale = 1
+  engineRef.value?.applyConfig(cloneConfig(), false)
+  showToast('已清空全部 SVG 图层')
 }
 
 async function handleUploadModel(file: File) {
@@ -1092,6 +1161,10 @@ async function handleImportSchemeFile(file: File) {
         @select-signage-scene="handleSelectSignageScene"
         @open-photo-region="photoRegionVisible = true"
         @upload-svg="handleUploadSvg"
+        @select-svg-layer="handleSelectSvgLayer"
+        @update-svg-layer="handleUpdateSvgLayer"
+        @delete-svg-layer="handleDeleteSvgLayer"
+        @clear-all-svg-layers="handleClearAllSvgLayers"
         @upload-model="handleUploadModel"
       />
     </Transition>

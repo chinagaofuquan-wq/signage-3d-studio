@@ -97,6 +97,22 @@ export interface TextLayerTransform {
   letterSpacing?: number
 }
 
+export interface SvgLayerItem {
+  id: string
+  fileName: string
+  svgContent: string
+  scale: number
+  offsetX: number
+  offsetY: number
+  visible: boolean
+  /** 可选独立发光工艺覆盖（留空则跟随全局设置） */
+  craft?: SignageCraftType
+  /** 可选独立壳体材质覆盖（留空则跟随全局设置） */
+  shellFinish?: ShellFinishType
+  /** 可选独立灯光颜色覆盖（留空则跟随全局设置） */
+  ledColor?: string
+}
+
 export interface SignageConfig {
   presetId: string
   sourceMode: SignageSourceMode
@@ -139,6 +155,10 @@ export interface SignageConfig {
   svgFileName?: string
   svgOffsetX: number
   svgOffsetY: number
+  /** 多 SVG 矢量图层列表（复杂门头可同时导入多个 SVG 并独立选中缩放/平移/配色） */
+  svgLayers?: SvgLayerItem[]
+  /** 当前选中的 SVG 图层 ID */
+  activeSvgLayerId?: string
 
   // 自定义 3D 模型标识
   customModelName?: string

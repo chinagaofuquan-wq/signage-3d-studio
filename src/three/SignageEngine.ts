@@ -350,6 +350,14 @@ export class SignageEngine {
       config.standoffCm,
       config.svgFileName,
       config.svgContent?.length ?? 0,
+      (config.svgLayers ?? []).map((l) => [
+        l.id,
+        l.svgContent.length,
+        l.visible,
+        l.craft ?? '',
+        l.shellFinish ?? '',
+        l.ledColor ?? ''
+      ]),
       config.customModelName,
       config.image3d.fileName,
       config.image3d.imageDataUrl?.length ?? 0,
@@ -483,9 +491,21 @@ export class SignageEngine {
       subLayer.position.set(st.offsetX, baseY + st.offsetY, 0)
       subLayer.scale.setScalar(Math.max(0.05, Number.isFinite(st.scale) ? st.scale : 1))
     }
-    const svgLayer = this.signageGroup.userData.svgLayer as THREE.Object3D | undefined
-    if (svgLayer) {
-      svgLayer.position.set(config.svgOffsetX || 0, config.svgOffsetY || 0, 0)
+    const svgLayersMap = this.signageGroup.userData.svgLayersMap as
+      | Record<string, THREE.Object3D>
+      | undefined
+    if (svgLayersMap && config.svgLayers && config.svgLayers.length > 0) {
+      for (const layerItem of config.svgLayers) {
+        const obj = svgLayersMap[layerItem.id]
+        if (!obj) continue
+        obj.position.set(layerItem.offsetX || 0, layerItem.offsetY || 0, 0)
+        obj.scale.setScalar(Math.max(0.05, Number.isFinite(layerItem.scale) ? layerItem.scale : 1))
+      }
+    } else {
+      const svgLayer = this.signageGroup.userData.svgLayer as THREE.Object3D | undefined
+      if (svgLayer) {
+        svgLayer.position.set(config.svgOffsetX || 0, config.svgOffsetY || 0, 0)
+      }
     }
 
     if (
