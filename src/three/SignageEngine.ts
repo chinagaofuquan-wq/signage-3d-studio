@@ -548,9 +548,13 @@ export class SignageEngine {
       const perspClearance =
         halfSpan * Math.abs(Math.sin(yawRad)) + halfHeight * Math.abs(Math.sin(pitchRad))
       const baseFitScale = Math.max(0.01, (targetSpan / Math.max(0.5, baseSpan)) * safeScale)
+      const isFlushLightbox =
+        !usingCarrierModel &&
+        config.sourceMode === 'image-3d' &&
+        config.image3d.faceStyle !== 'craft-only'
       const zOffset = usingCarrierModel
         ? Math.max(0.18, 0.52 * baseFitScale) + perspClearance
-        : 0.045 + perspClearance
+        : (isFlushLightbox ? 0.004 : 0.045) + perspClearance
 
       // 透视前移视觉尺寸补偿：保证前移防穿模后在镜头中依然严丝合缝贴合框选宽度
       const halfFov = THREE.MathUtils.degToRad(this.camera.fov / 2)

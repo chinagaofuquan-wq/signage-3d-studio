@@ -763,7 +763,8 @@ export function buildVectorSignage(
     const imgH = Math.max(1, loadedImage.naturalHeight || loadedImage.height || 9)
     const height = width / (imgW / imgH)
     const depth = Math.max(0.08, config.depthCm * 0.02)
-    const standoff = config.standoffCm * 0.014
+    // 灯箱本体紧贴广告牌/墙面安装，不悬空（不加离墙支脚距离）
+    const standoff = 0
 
     if (faceStyle === 'soft-film-lightbox' || faceStyle === 'uv-knife-lightbox' || faceStyle === 'original-color') {
       const isKnifeUv = faceStyle === 'uv-knife-lightbox'
